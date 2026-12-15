@@ -8,6 +8,7 @@
 
 import type { BreadcrumbInput } from '../../breadcrumbs'
 import type { Client } from '../../client'
+import { guard } from '../../guard'
 import { templatizePath } from '../../templatize'
 import { stripUrl } from './breadcrumbs'
 
@@ -59,25 +60,36 @@ function installFetch(client: Client, tracker: RepeatedHttpTracker): () => void 
   }
   const originalFetch = window.fetch
 
+  // The application's request is never touched by our bookkeeping (CYJS-83):
+  // reading the request, the clock and the completion all run guarded, and the
+  // response or the network error reaches the caller as the browser returned it.
   window.fetch = function patchedFetch(
     this: unknown,
     input: RequestInfo | URL,
     init?: RequestInit,
   ): Promise<Response> {
-    const method = methodOf(input, init)
-    const url = urlOf(input)
-    const start = client.nowMs()
+    const method = guard(() => methodOf(input, init), 'GET')
+    const url = guard(() => urlOf(input), '')
+    const start = guard(() => client.nowMs(), undefined)
 
-    return originalFetch
-      .call(window, input, init)
-      .then((response) => {
-        handleCompleted(client, tracker, method, url, response.status, start)
+    const pending = originalFetch.call(this, input, init)
+    if (!guard(() => typeof pending.then === 'function', false)) return pending
+    return pending.then(
+      (response) => {
+        guard(() => {
+          if (start === undefined) return
+          handleCompleted(client, tracker, method, url, response.status, start)
+        }, undefined)
         return response
-      })
-      .catch((error: unknown) => {
-        handleCompleted(client, tracker, method, url, 0, start)
+      },
+      (error: unknown) => {
+        guard(() => {
+          if (start === undefined) return
+          handleCompleted(client, tracker, method, url, 0, start)
+        }, undefined)
         throw error
-      })
+      },
+    )
   }
 
   return () => {
@@ -104,8 +116,10 @@ function installXhr(client: Client, tracker: RepeatedHttpTracker): () => void {
     url: string | URL,
     ...rest: unknown[]
   ): void {
-    this.__cyiMethod = method.toUpperCase()
-    this.__cyiUrl = typeof url === 'string' ? url : url.toString()
+    guard(() => {
+      this.__cyiMethod = method.toUpperCase()
+      this.__cyiUrl = typeof url === 'string' ? url : url.toString()
+    }, undefined)
     // @ts-expect-error original variadic signature
     return originalOpen.call(this, method, url, ...rest)
   }
@@ -114,17 +128,25 @@ function installXhr(client: Client, tracker: RepeatedHttpTracker): () => void {
     this: XMLHttpRequest & Tracked,
     ...args: Parameters<XMLHttpRequest['send']>
   ): void {
-    this.__cyiStart = client.nowMs()
-    this.addEventListener('loadend', () => {
-      handleCompleted(
-        client,
-        tracker,
-        this.__cyiMethod ?? 'GET',
-        this.__cyiUrl ?? '',
-        this.status,
-        this.__cyiStart ?? client.nowMs(),
+    guard(() => {
+      this.__cyiStart = client.nowMs()
+      this.addEventListener(
+        'loadend',
+        () => {
+          guard(() => {
+            handleCompleted(
+              client,
+              tracker,
+              this.__cyiMethod ?? 'GET',
+              this.__cyiUrl ?? '',
+              this.status,
+              this.__cyiStart ?? client.nowMs(),
+            )
+          }, undefined)
+        },
+        { once: true },
       )
-    })
+    }, undefined)
     return originalSend.apply(this, args)
   }
 

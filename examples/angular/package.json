@@ -26,7 +26,17 @@
     "22.2.1, which requires it exactly: development tool only, it does not end up in the example's build",
     "nor in the published package. 4.6.6 only changes the patch number and declares no dependencies, so",
     "it is forced with an override. @angular/cli 22.2.3 already requires 4.6.6: when the example moves",
-    "to Angular 22.2.3 or later the zod override must be removed. See CYJS-68."
+    "to Angular 22.2.3 or later the zod override must be removed. See CYJS-68.",
+    "",
+    "picomatch 4.0.7 stays vulnerable by choice (accepted risk): a glob pattern with a single-branch",
+    "repeated extglob can backtrack for a long time (ReDoS) and block the process. It comes from",
+    "@angular/build 22.2.1 and @angular-devkit/core 22.2.1, which require it exactly and use it to match",
+    "files only while they prepare and build the example: development tools only, it does not run in the",
+    "started server nor end up in the published package, and the patterns are written by the project.",
+    "4.0.7 is the latest picomatch and Angular up to 22.3.0 still requires it exactly, so there is no",
+    "fixed version to force with an override and the lockfile stays as it is. To be rechecked as soon",
+    "as a fixed version of picomatch is out: at that point it is forced or Angular is updated, and this",
+    "note must be removed. See CYJS-91."
   ],
   "overrides": {
     "vite": "8.3.3",

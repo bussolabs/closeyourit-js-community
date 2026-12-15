@@ -5,6 +5,7 @@
 // function that restores the patches.
 
 import type { Client } from '../../client'
+import { guard } from '../../guard'
 import { subscribeNavigation } from './navigation'
 
 const MAX_MESSAGE = 200
@@ -12,12 +13,19 @@ const MAX_MESSAGE = 200
 /// Installs the sub-integrations enabled by the options.
 export function installBreadcrumbs(client: Client): () => void {
   const auto = client.options.autoBreadcrumbs
-  const uninstalls = [
-    auto.click ? installClicks(client) : noop,
-    auto.navigation ? installNavigation(client) : noop,
-    auto.console ? installConsole(client) : noop,
-  ]
-  return () => uninstalls.forEach((fn) => fn())
+  const uninstalls: (() => void)[] = []
+  const uninstall = (): void => {
+    for (const stop of uninstalls) guard(stop, undefined)
+  }
+  try {
+    if (auto.click) uninstalls.push(installClicks(client))
+    if (auto.navigation) uninstalls.push(installNavigation(client))
+    if (auto.console) uninstalls.push(installConsole(client))
+    return uninstall
+  } catch (error) {
+    uninstall()
+    throw error
+  }
 }
 
 const noop = (): void => {}
@@ -27,13 +35,15 @@ const noop = (): void => {}
 function installClicks(client: Client): () => void {
   if (typeof document === 'undefined') return noop
   const handler = (event: Event): void => {
-    const target = event.target
-    if (!isElement(target)) return
-    client.addBreadcrumb({
-      category: 'ui.click',
-      type: 'default',
-      message: syntheticSelector(target),
-    })
+    guard(() => {
+      const target = event.target
+      if (!isElement(target)) return
+      client.addBreadcrumb({
+        category: 'ui.click',
+        type: 'default',
+        message: syntheticSelector(target),
+      })
+    }, undefined)
   }
   document.addEventListener('click', handler, true)
   return () => document.removeEventListener('click', handler, true)
@@ -87,11 +97,13 @@ function installConsole(client: Client): () => void {
   const patch = (level: 'warning' | 'error', method: 'warn' | 'error'): void => {
     const originalMethod = original[method]
     console[method] = function patched(...args: unknown[]): void {
-      client.addBreadcrumb({
-        category: 'console',
-        level,
-        message: stringifyArgs(args),
-      })
+      guard(() => {
+        client.addBreadcrumb({
+          category: 'console',
+          level,
+          message: stringifyArgs(args),
+        })
+      }, undefined)
       originalMethod.apply(console, args)
     }
   }

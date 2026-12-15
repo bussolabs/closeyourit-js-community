@@ -5,7 +5,7 @@
 // sampled.
 
 import { isSensitiveKey, FILTERED, scrubMessage } from './scrubber'
-import type { EventPayload } from './types'
+import type { EventPayload, FilterParameter } from './types'
 import { uuidV4 } from './uuid'
 import { SDK_NAME, SDK_VERSION } from './version'
 import { toWireJson } from './wireJson'
@@ -24,6 +24,8 @@ export interface SlowMethodInput {
   lineno?: number | undefined
   /// Optional arguments (already gated by `captureMethodArguments` in the client).
   args?: Record<string, unknown> | undefined
+  /// Extra argument names to redact (`filterParameters` option, CYJS-85).
+  filterParameters?: readonly FilterParameter[] | undefined
 }
 
 /// `kind: slow_method` payload. Empty label → TypeError: without a fingerprint the
@@ -46,7 +48,7 @@ export function buildSlowMethodEvent(input: SlowMethodInput): EventPayload {
     ...(input.file ? { file: input.file } : {}),
     ...(input.lineno !== undefined ? { lineno: input.lineno } : {}),
     ...(input.args && Object.keys(input.args).length > 0
-      ? { arguments: formatArgs(input.args) }
+      ? { arguments: formatArgs(input.args, input.filterParameters) }
       : {}),
     ...(input.traceId ? { trace_id: input.traceId } : {}),
     sdk: SDK_INFO,
@@ -96,10 +98,13 @@ export function buildPerformanceIssueEvent(input: PerformanceIssueInput): EventP
 // by name and truncated (slow_method_event.rb parity).
 function formatArgs(
   args: Record<string, unknown>,
+  filterParameters: readonly FilterParameter[] = [],
 ): Array<{ name: string; value: string }> {
   return Object.entries(args).map(([name, value]) => ({
     name,
-    value: isSensitiveKey(name) ? FILTERED : truncate(stringify(value)),
+    value: isSensitiveKey(name, filterParameters)
+      ? FILTERED
+      : truncate(stringify(value)),
   }))
 }
 

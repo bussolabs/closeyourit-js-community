@@ -3,31 +3,42 @@
 // They return an uninstall function.
 
 import type { Client } from '../../client'
+import { guard } from '../../guard'
 
 /// Installs the `error` and `unhandledrejection` listeners. No-op outside the browser.
 export function installGlobalHandlers(client: Client): () => void {
   if (typeof window === 'undefined') return () => {}
 
   const onError = (event: Event): void => {
-    const errorEvent = event as Partial<ErrorEvent> & Event
-    // Resource loading errors (img/script): no error/message → ignore.
-    if (!errorEvent.error && !errorEvent.message) return
+    guard(() => {
+      const errorEvent = event as Partial<ErrorEvent> & Event
+      // Resource loading errors (img/script): no error/message → ignore.
+      if (!errorEvent.error && !errorEvent.message) return
 
-    if (errorEvent.error) {
-      client.captureException(errorEvent.error, { handled: false })
-      return
-    }
-    client.captureException(synthesizeError(errorEvent), { handled: false })
+      if (errorEvent.error) {
+        client.captureException(errorEvent.error, { handled: false })
+        return
+      }
+      client.captureException(synthesizeError(errorEvent), { handled: false })
+    }, undefined)
   }
 
   const onRejection = (event: Event): void => {
-    const rejection = event as PromiseRejectionEvent
-    const reason = rejection.reason ?? 'Unhandled promise rejection'
-    client.captureException(reason, { handled: false })
+    guard(() => {
+      const rejection = event as PromiseRejectionEvent
+      const reason = rejection.reason ?? 'Unhandled promise rejection'
+      client.captureException(reason, { handled: false })
+    }, undefined)
   }
 
-  window.addEventListener('error', onError, true)
-  window.addEventListener('unhandledrejection', onRejection, true)
+  try {
+    window.addEventListener('error', onError, true)
+    window.addEventListener('unhandledrejection', onRejection, true)
+  } catch (error) {
+    window.removeEventListener('error', onError, true)
+    window.removeEventListener('unhandledrejection', onRejection, true)
+    throw error
+  }
 
   return () => {
     window.removeEventListener('error', onError, true)

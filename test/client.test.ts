@@ -100,6 +100,43 @@ describe('Client — error capture', () => {
     expect(transport.send).toHaveBeenCalledTimes(1)
   })
 
+  it('dedup keys on the real frame, never on a message line with "@" (CYJS-79)', () => {
+    const { client, transport } = makeClient()
+    const withStack = (frame: string): Error => {
+      const error = new Error('bad recipient\nmario@example.com')
+      error.stack = `Error: bad recipient\nmario@example.com\n    at ${frame}`
+      return error
+    }
+    // Distinct objects, same message and crash frame → duplicate.
+    client.captureException(withStack('send (/srv/app/mail.js:4:11)'))
+    client.captureException(withStack('send (/srv/app/mail.js:4:11)'))
+    expect(transport.send).toHaveBeenCalledTimes(1)
+    // Same message (same "@" line), different crash frame → kept apart.
+    client.captureException(withStack('notify (/srv/app/jobs.js:9:2)'))
+    expect(transport.send).toHaveBeenCalledTimes(2)
+
+    const payload = transport.calls[1]!.payload as EventPayload
+    const exc = payload['exception'] as {
+      values: Array<{ stacktrace: { frames: Array<{ function?: string }> } }>
+    }
+    expect(exc.values[0]!.stacktrace.frames.map((f) => f.function)).toEqual(['notify'])
+  })
+
+  it('Node header with an error code and no frames: no crash frame from the message (CYJS-79)', () => {
+    const { client, transport } = makeClient()
+    const value =
+      "Cannot find package '@acme/missing' imported from /srv/app/src/server.js"
+    const error = new Error(value)
+    error.stack = `Error [ERR_MODULE_NOT_FOUND]: ${value}`
+    client.captureException(error)
+
+    const payload = transport.calls[0]!.payload as EventPayload
+    const exc = payload['exception'] as {
+      values: Array<{ stacktrace: { frames: unknown[] } }>
+    }
+    expect(exc.values[0]!.stacktrace.frames).toEqual([])
+  })
+
   it('respects sampleRate (drop when random >= rate)', () => {
     const { client, transport } = makeClient({ sampleRate: 0.5 }, () => 0.9)
     client.captureException(new Error('x'))
@@ -341,9 +378,11 @@ describe('Client — measure and metrics', () => {
     expect(transport.calls).toHaveLength(1)
   })
 
-  it('measure with an empty label throws TypeError even with a disabled client', () => {
+  it('measure with an empty label runs once without measuring even when disabled', () => {
     const { client } = makeClient({ publicKey: '' })
-    expect(() => client.measure('', () => 1)).toThrow(TypeError)
+    const body = vi.fn(() => 1)
+    expect(client.measure('', body)).toBe(1)
+    expect(body).toHaveBeenCalledTimes(1)
   })
 
   it('measure is NOT sampled by sampleRate', () => {
@@ -485,6 +524,23 @@ describe('Client — pageview', () => {
     const payload = transport.calls[0]!.payload as EventPayload
     expect(payload['name']).toBe('Signup')
     expect(payload['path']).toBe('/checkout')
+  })
+
+  it('captureEvent sends only scheme and host of the referrer', () => {
+    Object.defineProperty(document, 'referrer', {
+      value: 'https://www.google.com/search?q=secret',
+      configurable: true,
+    })
+    try {
+      const { client, transport } = makeClient()
+      client.captureEvent('Signup')
+
+      const payload = transport.calls[0]!.payload as EventPayload
+      expect(payload['referrer']).toBe('https://www.google.com')
+      expect(JSON.stringify(payload)).not.toContain('secret')
+    } finally {
+      Object.defineProperty(document, 'referrer', { value: '', configurable: true })
+    }
   })
 
   it('captureEvent is a no-op without a name or when disabled', () => {

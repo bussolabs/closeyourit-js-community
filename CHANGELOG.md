@@ -2,6 +2,111 @@
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-15
+
+### Fixed
+
+- Nel browser gli invii ravvicinati condividono la quota di dati in volo. Oltre il limite gli eventi partono senza keepalive. Il conteggio considera anche i caratteri UTF-8 multibyte (CYJS-81).
+
+- L’esempio Nuxt usa ws 8.23.2. I test verificano anche le copie annidate e la versione di tar già aggiornata (CYJS-95).
+- Su Node gli invii consecutivi riusano la connessione anche con risposte grandi e reindirizzamenti. Oltre 1 MB la connessione si chiude. I tentativi senza attesa ripartono subito. Restano visibili gli errori in modalità diagnostica. (CYJS-82).
+
+## [0.20.0] - 2026-12-12
+
+### Added
+
+- **Bozze visuali locali facoltative.** Dopo l'attivazione si può selezionare un elemento e descrivere il problema con un'anteprima schematica oscurata. La bozza resta in memoria e viene eliminata alla chiusura. L'invio e la creazione di ticket sul servizio non sono disponibili. (CYJS-73)
+
+## [0.19.8] - 2026-12-10
+
+### Fixed
+
+- **Una chiocciola nel messaggio di un errore lato server non diventa più l'origine dell'errore.** Un pacchetto come `@acme/pkg`, un'email o un messaggio su più righe non finiscono più fra i punti del programma né nella chiave degli errori ripetuti. Le tracce di Firefox e Safari si leggono come prima. Alcuni errori possono aprire un gruppo nuovo, una volta sola. (CYJS-79)
+
+## [0.19.7] - 2026-12-09
+
+### Security
+
+- **Esempio Nuxt sulla nuova versione sicura di tar.** Il progetto di prova `examples/nuxt` passa la libreria per gli archivi compressi dalla 8.0.0 alla 8.0.2, che corregge una falla grave: un archivio piccolo poteva esaurire memoria o CPU durante l'estrazione. Il pacchetto pubblicato non cambia. (CYJS-99)
+
+## [0.19.6] - 2026-12-08
+
+### Security
+
+- **Esempio Nuxt su una versione sicura di tar.** Il progetto di prova `examples/nuxt` passa la libreria per gli archivi compressi dalla 7.5.22 alla 8.0.0, che chiude le due falle gravi segnalate. La versione è imposta con un override finché lo strumento dei moduli nativi non accetterà la serie 8. Il pacchetto pubblicato non cambia. (CYJS-98)
+
+## [0.19.5] - 2026-12-06
+
+### Security
+
+- **Esempio Angular 21 su una versione sicura di tar.** Il progetto di prova `examples/angular21` passa la libreria per gli archivi compressi dalla 7.5.22 alla 8.0.2, che chiude tutte le falle gravi segnalate. La versione è imposta con un override finché gli strumenti di Angular non accetteranno la serie 8. Il pacchetto pubblicato non cambia. (CYJS-94)
+
+## [0.19.4] - 2026-12-06
+
+### Security
+
+- **Esempio Angular 21 sulla nuova versione sicura di cross-spawn.** Il progetto di prova `examples/angular21` passa la libreria che avvia altri programmi dalla 7.1.0 alla 7.1.1, che corregge una falla su Windows: un comando poteva essere iniettato quando non è un semplice nome di programma o percorso. Il pacchetto pubblicato non cambia. (CYJS-97)
+
+## [0.19.3] - 2026-12-04
+
+### Security
+
+- **Esempio dei database su una versione sicura di cross-spawn.** Il progetto di prova `examples/node-database` passa la libreria che avvia altri programmi dalla 7.0.6 alla 7.1.0, che corregge una falla su Windows. La versione è imposta fra le `overrides` dell'esempio e un test lo controlla. Il pacchetto pubblicato non cambia. (CYJS-96)
+
+## [0.19.2] - 2026-12-02
+
+### Security
+
+- **Esempio Angular 21 su una versione sicura di cross-spawn.** Il progetto di prova `examples/angular21` passa la libreria che avvia altri programmi dalla 7.0.6 alla 7.1.0, che corregge la falla critica su Windows: un comando poteva essere iniettato quando si avvia un file batch. Il pacchetto pubblicato non cambia. (CYJS-93)
+
+## [0.19.1] - 2026-11-29
+
+### Security
+
+- **Il browser nasconde gli stessi dati personali del server.** Telefono, cellulare, data di nascita, passaporto, sessione e PIN diventano `[FILTERED]` in segnalazioni, log e breadcrumb, come sul server e nelle altre librerie. Il nome si cerca come parte del campo, quindi anche `shipping`, `company` o `span_id` vengono nascosti. (CYJS-78)
+- **Password e credenziali dentro i testi liberi.** Sotto una chiave sensibile fra virgolette, come negli oggetti scritti nella console, si nasconde tutto il valore. Una credenziale citata in una frase si nasconde se ha la forma di un segreto; una frase normale con la stessa parola resta leggibile. Gli indirizzi email vengono nascosti. (CYJS-78)
+- **Nei testi resta il nome del campo.** In `password=hunter2` e `token: abc` ora resta il nome del campo (`password=[FILTERED]`), come sul server. (CYJS-78)
+- **Controllo automatico contro il server.** Gli esempi condivisi della pulizia (`contracts/scrubbing/v1`, copiati dalla libreria Dart) vengono provati sempre: un'impronta che non torna o un campo che cambia esito fanno fallire i test. Unica eccezione, più severa del server: il valore di una chiave sensibile non si ferma a `&`. (CYJS-78)
+- **Tetto del peso alzato di quanto serve alle nuove regole.** I nuovi tetti sono 79.700 byte non compressi e 22.700 byte brotli per la libreria per il browser, 10.000 e 4.000 byte per il modulo di assistenza. (CYJS-78)
+
+## [0.19.0] - 2026-11-27
+
+### Fixed
+
+- **Protezione dagli errori interni anche per gli oggetti pubblici.** Chiamate pubbliche, timer e ascoltatori assorbono guasti recuperabili preservando risultati ed errori dell'applicazione. Un avvio fallito consente una configurazione successiva valida. Le richieste originali non vengono duplicate. (CYJS-83)
+- **Misurazioni con etichette invalide.** Le etichette vuote o invalide di `measure` eseguono il callback senza misurarlo, invece di sollevare `TypeError`. (CYJS-83)
+- **Verifica obbligatoria dei dati malformati.** Le pull request verificano funzioni, costruttori, metodi e guasti simulati. Il tetto del bundle browser è 78.300 byte non compressi e 22.100 byte brotli. (CYJS-83)
+
+## [0.18.3] - 2026-11-22
+
+### Fixed
+
+- **Della provenienza di una visita parte solo il nome del sito.** Prima il pageview mandava il `referrer` intero, con percorso, parametri dopo il punto interrogativo (per esempio la ricerca fatta su Google o un codice di accesso), ancora e perfino nome utente e password se presenti nell'indirizzo. Ora partono solo tipo di indirizzo e nome del sito, con la sua porta (`https://www.google.com`, `https://intranet.example.com:8443`); le app Android restano riconoscibili (`android-app://com.google.android.gm`). Una provenienza che non è un indirizzo leggibile, o senza nome del sito, non viene inviata, e la visita parte comunque. Vale sempre, anche con `sendPii`, e anche per gli eventi di `captureEvent`. Le statistiche non cambiano: il server usava già solo il nome del sito. (CYJS-87)
+
+## [0.18.2] - 2026-11-22
+
+### Security
+
+- **Esempio Angular: rischio accettato su picomatch 4.0.7.** La libreria che confronta i percorsi con i modelli glob, richiesta esattamente da `@angular/build` e `@angular-devkit/core` 22.2.1 solo mentre preparano l'esempio `examples/angular`, resta sulla 4.0.7: un modello con un extglob ripetuto a ramo singolo può rallentare fino a bloccare quella preparazione. La 4.0.7 è l'ultima versione di picomatch e Angular fino alla 22.3.0 la richiede ancora, quindi non c'è una versione corretta da imporre e il lockfile resta invariato; la nota nel `package.json` dell'esempio spiega falla, provenienza e quando ricontrollare. Il pacchetto pubblicato non cambia. (CYJS-91)
+
+## [0.18.1] - 2026-11-20
+
+### Security
+
+- **Esempio dei database su una versione sicura di effect.** L'esempio `examples/node-database` impone effect 3.22.1 allo strumento di sviluppo di Prisma (`@prisma/config`), che chiedeva la 3.20.0, esposta a un blocco per espressioni regolari troppo lente in `Schema.TemplateLiteral` (GHSA-7589-6fvf-x4pw, colpisce fino alla 3.22.0). La 3.22.1 dichiara le stesse dipendenze della 3.20.0, quindi nel lockfile dell'esempio cambia solo effect, e ne resta una sola copia. Un test del repository controlla che il lockfile dell'esempio abbia una sola copia di effect, alla 3.22.1, e che ogni pacchetto imposto sia alla versione indicata. La correzione vale solo per l'esempio: il pacchetto pubblicato non cambia, e gli strumenti di sviluppo del progetto principale usano ancora effect 3.20.0. (CYJS-92)
+
+## [0.18.0] - 2026-11-20
+
+### Added
+
+- **Campi in più da nascondere con `filterParameters`.** Oltre all'elenco fisso (password, token…) si può indicare un elenco di nomi o di espressioni regolari, per esempio `filterParameters: ['customer_code', /^internal/]`: i valori di quei campi partono come `[FILTERED]` in segnalazioni di errore, dati comuni allegati alle segnalazioni, log, breadcrumb e argomenti di `measure`. Le regole sono quelle delle librerie Ruby e Python: un testo vale se compare nel nome del campo, senza badare a maiuscole e separatori (`customer_code` nasconde anche `CustomerCode`), un'espressione regolare vale se riconosce il nome. Le voci che non sono né testo né espressione regolare vengono ignorate senza errori. I testi liberi, come i messaggi di errore, non cambiano, e le richieste di assistenza restano con il solo elenco fisso. Senza l'opzione tutto resta come prima. Attenzione ai nomi troppo corti: `id` nasconderebbe anche campi utili alla diagnosi. Il tetto del bundle per il browser è stato alzato un poco per la nuova opzione. (CYJS-85)
+
+## [0.17.3] - 2026-11-20
+
+### Changed
+
+- **Un errore passeggero del server o della rete non fa più perdere la segnalazione.** Dopo una risposta `408`, `425`, `429`, `5xx`, un errore di rete o un tempo scaduto l'invio riprova al massimo 2 volte, come la libreria Python e come chiede la tabella dei casi condivisa (`retry: true`). L'attesa tra un tentativo e l'altro cresce e varia un po' a caso (100–200 ms, poi 200–400 ms); se il server manda `Retry-After`, in secondi o come data, si aspetta quel tempo, ma mai oltre 10 secondi (Python arriva a 30). I rifiuti definitivi (`401`, `403`, `404`, `413`, `422`…) non si ritentano. Ogni tentativo ha il suo tempo limite e rimanda lo stesso body, quindi lo stesso `event_id`. `getStats()` e `onDiagnostic` vedono solo l'esito finale: un evento arrivato al secondo tentativo conta come un solo `sent` e nessun `failed`. Durante l'attesa l'invio tiene occupato il suo posto nella coda (`maxQueue`). Su Node l'attesa non tiene acceso il processo, salvo mentre `flush()` o `close()` aspettano gli invii: per questo una chiusura ordinata può durare fino a qualche secondo in più se il server sta rifiutando. Gli invii via `navigator.sendBeacon`, alla chiusura della pagina, non si ritentano. Il tetto del bundle è stato alzato di 1,4 KB (0,5 KB compressi) per i nuovi tentativi. (CYJS-88)
+
 ## [0.17.2] - 2026-11-17
 
 ### Security

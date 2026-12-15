@@ -109,7 +109,8 @@ until completion or uninstall.
 `monitoring.getStats()` returns local omission counts: `unsupported_query`,
 `unsupported_sql`, `unpatchable`, `instance_limit`, `profile_limit`, `group_limit`,
 `query_limit`. `client.stats.toObject()` and the existing `onDiagnostic` hook report
-delivery failures and drops. There is no retry queue or durable offline buffering.
+delivery failures and drops. Transient send failures are retried at most twice;
+there is no durable offline buffering.
 Native Query/cursor/custom accessor objects and textless named prepared executions
 are unsupported observations, while their business behavior is preserved.
 
@@ -133,6 +134,17 @@ Prepare a separately installed candidate with:
 ```sh
 mise exec -- node scripts/prepare-database-consumer.mjs /absolute/new/consumer
 ```
+
+The example overrides the Prisma toolchain's transitive `effect` dependency to
+**3.22.1**, the patched version identified by the maintainer in
+[GHSA-7589-6fvf-x4pw](https://github.com/Effect-TS/effect/security/advisories/GHSA-7589-6fvf-x4pw).
+The override is local to this example; the SDK runtime dependencies are unchanged.
+Preparation performs a clean `npm ci`, installs the SDK archive, generates the
+Prisma client, and fails if Effect is missing or any installed copy differs from
+3.22.1. This proves installation and generation, not live database queries.
+Before delivery, also run `pnpm format:check`, `pnpm lint`, `pnpm test` and
+`pnpm build` as documented in the repository README. The dependency pin tests
+check the example's manifest and all locked copies separately.
 
 The companion Labs command `bin/certify-node-database` runs six profiles across
 enabled, disabled, uninstalled and refused-network phases using ephemeral backend

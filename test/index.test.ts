@@ -278,8 +278,10 @@ describe('facade — measure, logger, setTags', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('measure with an empty label throws TypeError even pre-init', () => {
-    expect(() => CloseYourIt.measure('', () => 1)).toThrow(TypeError)
+  it('measure with an empty label runs the callback once even pre-init', () => {
+    const body = vi.fn(() => 1)
+    expect(CloseYourIt.measure('', body)).toBe(1)
+    expect(body).toHaveBeenCalledTimes(1)
   })
 
   it('logger writes to the log batch with warn→warning', async () => {

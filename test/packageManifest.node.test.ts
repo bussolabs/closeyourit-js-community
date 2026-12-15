@@ -67,8 +67,8 @@ describe('npm package packaging contract (CYJS-11)', () => {
       })
       expect(Object.keys(target.require)[0], subpath).toBe('types')
     }
-    // Every module but the two <script> bundles ships types.
-    expect(typed).toBe(Object.keys(pkg.exports).length - 2)
+    // Every module but the three <script> bundles ships types.
+    expect(typed).toBe(Object.keys(pkg.exports).length - 3)
   })
 
   it('exposes the IIFE browser bundle as the ./min subpath and for the CDNs', () => {

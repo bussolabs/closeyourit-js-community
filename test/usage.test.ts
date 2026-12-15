@@ -186,6 +186,20 @@ describe('UsageRegistry', () => {
     expect(calls).toBe(2)
   })
 
+  it('a window that fails while being prepared does not propagate either (CYJS-83)', () => {
+    const { windows, onFlush } = collector()
+    const registry = new UsageRegistry(onFlush, 2000, 1000)
+    registry.record('custom', 'a')
+    const internals = registry as unknown as { entries: Map<string, unknown> }
+    internals.entries.values = () => {
+      throw new Error('corrupted window')
+    }
+
+    expect(() => vi.advanceTimersByTime(1000)).not.toThrow()
+    expect(() => registry.flush()).not.toThrow()
+    expect(windows).toHaveLength(0)
+  })
+
   it('dispose flushes one last time and makes record a no-op', () => {
     const { windows, onFlush } = collector()
     const registry = new UsageRegistry(onFlush, 2000, 300_000)

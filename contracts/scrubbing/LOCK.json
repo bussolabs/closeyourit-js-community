@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/bussolabs/closeyourit-rails",
+  "commit": "c3a382ebdc7594ed9048c44048e66f3493fa0d6b",
+  "source": "app/services/ingest/pii_scrubbing.rb",
+  "contract": "scrubbing/v1",
+  "sha256sums": "5e6328b56eaf69760c39ab3fcf2cdeeb5e67599e73e0e807f40efbb64c487a40"
+}

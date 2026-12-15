@@ -43,11 +43,23 @@
     "4.6.2 builds a server bundle without vue (.output/server/node_modules/vue is missing), so the",
     "built app does not start and smoke:nuxt fails. 4.6.2 is the latest 4.x today. The example only runs",
     "on loopback in smoke:nuxt and is not published. Move to the first 4.x that starts again.",
-    "vite and launch-editor are forced to their first patched releases (8.3.3, 2.14.2)."
+    "vite and launch-editor are forced to their first patched releases (8.3.3, 2.14.2).",
+    "",
+    "tar 7.5.22 has two high flaws in async extraction: an uncapped or deep symlink linkpath drives",
+    "quadratic getDirs in path reservation and kills the process with an uncatchable out-of-memory",
+    "(GHSA-343g-5v7x-x325, GHSA-5qxq-cgm8-6j7r). Fixed from 8.0.0. tar 8.0.0 still lets a small archive",
+    "exhaust memory or CPU through path-reservation bookkeeping (GHSA-7c32-79xj-j3jp,",
+    "CVE-2026-140240), fixed from 8.0.2. It comes from @mapbox/node-pre-gyp",
+    "2.0.3 (accepts only ^7.4.0) via @vercel/nft, which nitropack uses to trace the server files while",
+    "it builds the example: nft only loads its version helpers, which do not require tar, and nothing",
+    "of it ends up in the published package. No version of @mapbox/node-pre-gyp accepts tar 8, so 8.0.2",
+    "is forced. When @mapbox/node-pre-gyp accepts tar 8 the override must be removed by hand. See CYJS-98",
+    "and CYJS-99."
   ],
   "overrides": {
     "@simple-git/argv-parser": "2.0.1",
     "launch-editor": "2.14.2",
+    "tar": "8.0.2",
     "vite": "8.3.3"
   }
 }

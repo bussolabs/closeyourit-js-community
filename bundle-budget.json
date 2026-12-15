@@ -1,6 +1,7 @@
 {
   "files": {
-    "dist/closeyourit.min.js": { "raw": 71300, "brotli": 20300 },
-    "dist/helpdesk.min.js": { "raw": 9500, "brotli": 3700 }
+    "dist/closeyourit.min.js": { "raw": 80800, "brotli": 23200 },
+    "dist/helpdesk.min.js": { "raw": 10000, "brotli": 4000 },
+    "dist/visual-report.min.js": { "raw": 8000, "brotli": 3200 }
   }
 }

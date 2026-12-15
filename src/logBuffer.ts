@@ -3,6 +3,7 @@
 // [flushIntervalMs] expires (timer), or on [flushNow]/[dispose].
 
 import type { EventPayload } from './types'
+import { guard } from './guard'
 
 /// Maximum number of logs per single HTTP request to `/logs` (the backend rejects
 /// larger batches with 413). Batches over the threshold are split.
@@ -66,7 +67,10 @@ export class LogBuffer {
 
   private ensureTimer(): void {
     if (this.timer !== undefined || this.flushIntervalMs <= 0) return
-    this.timer = setInterval(() => this.flush(), this.flushIntervalMs)
+    this.timer = setInterval(
+      () => guard(() => this.flush(), undefined),
+      this.flushIntervalMs,
+    )
     // In Node the timer must not keep the process alive (no-op in the browser).
     const t = this.timer as { unref?: () => void }
     if (typeof t.unref === 'function') t.unref()

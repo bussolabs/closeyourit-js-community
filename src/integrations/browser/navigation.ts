@@ -6,6 +6,8 @@
 
 /// Notified at every URL change: [to] is the new href, [from] the previous one
 /// (`null` if not known yet).
+import { guard } from '../../guard'
+
 export type NavigationListener = (to: string, from: string | null) => void
 
 const listeners = new Set<NavigationListener>()
@@ -17,7 +19,12 @@ let lastHref = ''
 /// installed at the first subscriber, restored when the last one leaves.
 export function subscribeNavigation(listener: NavigationListener): () => void {
   listeners.add(listener)
-  if (uninstallPatch === null) uninstallPatch = installPatch()
+  try {
+    if (uninstallPatch === null) uninstallPatch = installPatch()
+  } catch (error) {
+    listeners.delete(listener)
+    throw error
+  }
 
   return () => {
     listeners.delete(listener)
@@ -36,12 +43,14 @@ function installPatch(): () => void {
   lastHref = safeHref()
 
   const record = (): void => {
-    const to = safeHref()
-    if (to === lastHref) return
-    const from = lastHref
-    lastHref = to
-    // Defensive copy: a listener might unsubscribe during the notification.
-    for (const listener of [...listeners]) listener(to, from)
+    guard(() => {
+      const to = safeHref()
+      if (to === lastHref) return
+      const from = lastHref
+      lastHref = to
+      // Defensive copy: a listener might unsubscribe during the notification.
+      for (const listener of [...listeners]) guard(() => listener(to, from), undefined)
+    }, undefined)
   }
 
   const originalPush = history.pushState
@@ -61,7 +70,13 @@ function installPatch(): () => void {
     originalReplace.apply(this, args)
     record()
   }
-  window.addEventListener('popstate', record)
+  try {
+    window.addEventListener('popstate', record)
+  } catch (error) {
+    history.pushState = originalPush
+    history.replaceState = originalReplace
+    throw error
+  }
 
   return () => {
     history.pushState = originalPush

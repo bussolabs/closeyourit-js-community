@@ -80,6 +80,12 @@ export type OnDiagnostic = (event: DiagnosticEvent, details: DiagnosticDetails) 
 /// same-origin) the SDK sends neither `traceparent`/`tracestate` nor `baggage`.
 export type TracePropagationTarget = string | RegExp
 
+/// Extra field to redact, on top of the built-in denylist (CYJS-85). Same rule as
+/// the Ruby gem and the Python SDK: a string matches when it appears in the key
+/// ignoring case and separators (`customer_code` covers `CustomerCode`), a RegExp
+/// is tested on the key as it is.
+export type FilterParameter = string | RegExp
+
 /// Source of the incoming headers from which `continueTrace` extracts the W3C
 /// trace context: a `Headers` (fetch), a Node-style header map
 /// (`req.headers`), or a `(name) => value` getter. Reading is
@@ -166,6 +172,11 @@ export interface CloseYourItOptions {
   maxQueue?: number
   /// Error names (`error.name`) never to send (e.g. `"AbortError"`).
   excludedExceptions?: string[]
+  /// Extra keys to redact (`[FILTERED]`) in tags, extra, contexts, request,
+  /// breadcrumb data, log attributes and `measure` arguments, on top of the
+  /// built-in denylist (default `[]`). Entries that are neither a string nor a
+  /// RegExp are ignored. Free text (messages) is not affected.
+  filterParameters?: FilterParameter[]
   /// Attaches the `request` context (page URL, User-Agent) to events (default `true`).
   captureRequest?: boolean
   /// Tracks pageviews (cookieless web analytics, Plausible style). Default

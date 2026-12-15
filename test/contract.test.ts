@@ -111,18 +111,22 @@ describe('ingest v1 contract', () => {
     }
   })
 
-  it('consumes the whole HTTP matrix and classifies every outcome as 2xx or failed', async () => {
+  it('consumes the whole HTTP matrix, retrying only the cases marked retry', async () => {
+    vi.useFakeTimers()
     const cases = json('fixtures/http/cases.json') as Array<{
       id: string
       status: number | null
+      headers?: Record<string, string>
+      retry: boolean
     }>
 
     for (const contractCase of cases) {
       const stats = new Stats()
+      const headers = new Headers(contractCase.headers)
       const fetchImpl = vi.fn(() =>
         contractCase.status === null
           ? Promise.reject(new Error('network'))
-          : Promise.resolve({ status: contractCase.status } as Response),
+          : Promise.resolve({ status: contractCase.status, headers } as Response),
       )
       const transport = new Transport({
         auth: { kind: 'bearer', secret: 'cyi_contract' },
@@ -132,13 +136,25 @@ describe('ingest v1 contract', () => {
       })
 
       transport.send({}, 'https://closeyour.it/api/v1/projects/p/events')
-      await transport.flush()
+      const flushed = transport.flush()
+      if (contractCase.headers?.['Retry-After']) {
+        // The retry waits what the server asked, not less.
+        const waitMs = Number(contractCase.headers['Retry-After']) * 1000
+        await vi.advanceTimersByTimeAsync(waitMs - 1)
+        expect(fetchImpl, contractCase.id).toHaveBeenCalledTimes(1)
+      }
+      await vi.runAllTimersAsync()
+      await flushed
 
       const accepted =
         contractCase.status !== null &&
         contractCase.status >= 200 &&
         contractCase.status < 300
       expect(stats.get(accepted ? 'sent' : 'failed'), contractCase.id).toBe(1)
+      // Two retries (3 attempts) only for the transient cases of the contract.
+      expect(fetchImpl, contractCase.id).toHaveBeenCalledTimes(
+        contractCase.retry ? 3 : 1,
+      )
     }
   })
 

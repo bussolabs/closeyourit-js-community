@@ -2,7 +2,8 @@
 // `BreadcrumbBuffer` (dart). `data` and `message` are scrubbed at construction.
 
 import { scrub, scrubMessage } from './scrubber'
-import type { EventPayload } from './types'
+import { guardMethods } from './guard'
+import type { EventPayload, FilterParameter } from './types'
 
 export interface BreadcrumbInput {
   message?: string
@@ -22,14 +23,23 @@ export class Breadcrumb {
   readonly level: string
   readonly data: Record<string, unknown> | undefined
 
-  constructor(input: BreadcrumbInput) {
+  /// [filterParameters]: extra keys to redact in `data` (`filterParameters`
+  /// option, CYJS-85); empty outside the client. A missing [input] builds an
+  /// empty `default` breadcrumb (CYJS-83).
+  constructor(
+    rawInput: BreadcrumbInput,
+    filterParameters: readonly FilterParameter[] = [],
+  ) {
+    const input: BreadcrumbInput = rawInput ?? {}
     this.timestamp = new Date().toISOString()
     this.message = input.message === undefined ? undefined : scrubMessage(input.message)
     this.category = input.category
     this.type = input.type ?? 'default'
     this.level = input.level ?? 'info'
     this.data =
-      input.data && Object.keys(input.data).length > 0 ? scrub(input.data) : undefined
+      input.data && Object.keys(input.data).length > 0
+        ? scrub(input.data, filterParameters)
+        : undefined
   }
 
   toJSON(): EventPayload {
@@ -80,3 +90,11 @@ export class BreadcrumbBuffer {
     return { values: this.items.map((c) => c.toJSON()) }
   }
 }
+
+guardMethods(BreadcrumbBuffer.prototype, {
+  add: () => undefined,
+  clear: () => undefined,
+  toList: () => [],
+  toJSON: () => null,
+})
+guardMethods(Breadcrumb.prototype, { toJSON: () => ({}) })

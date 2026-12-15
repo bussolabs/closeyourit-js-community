@@ -5,7 +5,7 @@
 import { runtimeContext } from './runtime'
 import { parseStack } from './stackTrace'
 import { scrub, scrubMessage } from './scrubber'
-import type { EventLevel, EventPayload, LogLevel } from './types'
+import type { EventLevel, EventPayload, FilterParameter, LogLevel } from './types'
 import { uuidV4NoDashes } from './uuid'
 import { PLATFORM, SDK_NAME, SDK_VERSION } from './version'
 
@@ -138,6 +138,8 @@ interface ErrorEventInput {
   /// Ruby gem. Resolved by the client (via `serverName()`) and present only server
   /// side with `sendServerName` on; in the browser it stays absent.
   serverName?: string | undefined
+  /// Extra keys to redact in [contexts] (`filterParameters` option, CYJS-85).
+  filterParameters?: readonly FilterParameter[] | undefined
 }
 
 /// Error payload for `POST …/events`.
@@ -157,14 +159,14 @@ export function buildErrorEvent(input: ErrorEventInput): EventPayload {
       values: exceptions.map((error) => ({
         type: error.type,
         value: scrubMessage(error.value),
-        stacktrace: { frames: parseStack(error.stack) },
+        stacktrace: { frames: parseStack(error.stack, error) },
         mechanism: { type: PLATFORM, handled: input.handled },
       })),
     },
     contexts: {
       runtime: input.runtime ?? runtimeContext(),
       ...scopeContexts,
-      ...scrub(input.contexts ?? {}),
+      ...scrub(input.contexts ?? {}, input.filterParameters),
       ...(input.replayId ? { replay: { replay_id: input.replayId } } : {}),
     },
     sdk: SDK_INFO,
@@ -225,13 +227,15 @@ interface LogEventInput {
   logger?: string | undefined
   traceId?: string | undefined
   attributes?: Record<string, unknown> | undefined
+  /// Extra keys to redact in [attributes] (`filterParameters` option, CYJS-85).
+  filterParameters?: readonly FilterParameter[] | undefined
 }
 
 /// Log entry for `POST …/logs` (sent in batches, as an array).
 export function buildLogEvent(input: LogEventInput): EventPayload {
   const attributes =
     input.attributes && Object.keys(input.attributes).length > 0
-      ? scrub(input.attributes)
+      ? scrub(input.attributes, input.filterParameters)
       : undefined
 
   return {

@@ -32,6 +32,7 @@ import { onINP } from 'web-vitals/onINP.js'
 import { onLCP } from 'web-vitals/onLCP.js'
 import { onTTFB } from 'web-vitals/onTTFB.js'
 import type { Client } from '../../client'
+import { guard } from '../../guard'
 import { buildWebVital } from '../../webVitals'
 import type { WebVitalName, WebVitalPayload } from '../../webVitals'
 
@@ -129,20 +130,25 @@ export function installWebVitals(client: Client): () => void {
     }, COURTESY_FLUSH_MS)
   }
 
+  // The callback of `web-vitals`, the courtesy timer and the page listeners run
+  // outside any application call: a failure here loses the measurement and
+  // never reaches the page (CYJS-83).
   const record = (metric: Metric): void => {
-    const name = METRIC_NAMES[metric.name]
-    if (!name || sent.has(name)) return
+    guard(() => {
+      const name = METRIC_NAMES[metric.name]
+      if (!name || sent.has(name)) return
 
-    pending.set(
-      name,
-      buildWebVital({
-        metric: name,
-        value: metric.value,
-        path,
-        navigationType: metric.navigationType,
-      }),
-    )
-    if (flushed) scheduleCourtesyFlush()
+      pending.set(
+        name,
+        buildWebVital({
+          metric: name,
+          value: metric.value,
+          path,
+          navigationType: metric.navigationType,
+        }),
+      )
+      if (flushed) scheduleCourtesyFlush()
+    }, undefined)
   }
 
   const flush = (): void => {
@@ -156,7 +162,7 @@ export function installWebVitals(client: Client): () => void {
     const measures = [...pending.values()]
     for (const name of pending.keys()) sent.add(name)
     pending.clear()
-    client.captureWebVitals(measures)
+    guard(() => client.captureWebVitals(measures), undefined)
   }
 
   const onVisibility = (): void => {

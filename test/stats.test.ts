@@ -82,3 +82,17 @@ describe('Stats', () => {
     expect(snap.reasons.queue_full).toBe(0)
   })
 })
+
+it('keeps detached transport counters harmless and leaves the original counts intact', () => {
+  const stats = new Stats()
+  stats.increment('sent')
+  const { increment, get, record, recordTimeout, reset, toObject } = stats
+  expect(increment('sent')).toBeUndefined()
+  expect(record('network')).toBeUndefined()
+  expect(recordTimeout()).toBeUndefined()
+  expect(get('sent')).toBe(0)
+  expect(reset()).toBeUndefined()
+  expect(toObject()).toEqual(emptyStatsSnapshot())
+  expect(stats.get('sent')).toBe(1)
+  expect(stats.get('failed')).toBe(0)
+})

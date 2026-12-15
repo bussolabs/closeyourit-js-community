@@ -93,7 +93,11 @@ export default defineConfig([
   },
   {
     // `helpdesk` is its own entry (CYRA-942): who does not import it ships none of it.
-    entry: { index: 'src/index.ts', helpdesk: 'src/helpdesk.ts' },
+    entry: {
+      index: 'src/index.ts',
+      helpdesk: 'src/helpdesk.ts',
+      'visual-report': 'src/visualReport.ts',
+    },
     format: ['esm', 'cjs'],
     // tsup injects `baseUrl` into the dts build; TypeScript 6 rejects it as
     // deprecated (TS5101) unless the 6.0 deprecations are acknowledged.
@@ -109,12 +113,24 @@ export default defineConfig([
     entry: { closeyourit: 'src/index.ts' },
     format: ['iife'],
     globalName: 'CloseYourIt',
+    define: { __CYI_BROWSER_BUNDLE__: 'true' },
     minify: true,
     sourcemap: true,
     treeshake: true,
     target: 'es2018',
     outExtension: () => ({ js: '.min.js' }),
     noExternal: BUNDLED_DEPENDENCIES,
+  },
+  // Local visual reports are downloaded only by sites that explicitly opt in.
+  {
+    entry: { 'visual-report': 'src/visualReport.iife.ts' },
+    format: ['iife'],
+    globalName: 'CloseYourItVisualReport',
+    minify: true,
+    sourcemap: true,
+    treeshake: true,
+    target: 'es2018',
+    outExtension: () => ({ js: '.min.js' }),
   },
   // The "Need help?" button as a file of its own: loaded only by the sites that switch it on.
   {

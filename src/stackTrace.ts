@@ -17,14 +17,20 @@ export interface StackFrame {
 // Defensive limit: very deep stacks do not bloat the payload.
 const MAX_FRAMES = 50
 
-/// Extracts the Sentry frames (oldest-first) from a textual stack, or `[]` if missing.
-export function parseStack(stack: string | undefined): StackFrame[] {
-  if (!stack) return []
+/// Name and message of the error: V8/Node writes them at the top of the stack
+/// (`Name: message`, possibly over several lines).
+export interface StackHeader {
+  type: string
+  value: string
+}
 
+/// Extracts the Sentry frames (oldest-first) from a textual stack, or `[]` if missing.
+export function parseStack(
+  stack: string | undefined,
+  header?: StackHeader,
+): StackFrame[] {
   const frames: StackFrame[] = []
-  for (const raw of stack.split('\n')) {
-    const line = raw.trim()
-    if (!line) continue
+  for (const line of frameLines(stack, header)) {
     const parsed = parseLine(line)
     if (parsed) frames.push(parsed)
   }
@@ -33,6 +39,37 @@ export function parseStack(stack: string | undefined): StackFrame[] {
   frames.reverse()
   if (frames.length > MAX_FRAMES) return frames.slice(frames.length - MAX_FRAMES)
   return frames
+}
+
+/// Trimmed frame lines of the stack, newest-first. A stack with at least one
+/// V8/Node line (`at …`) is a server stack: only those lines count, and any `@`
+/// line is message text (an email, a scoped package name). A stack without V8
+/// lines is Firefox/Safari and keeps every `@` line, as before.
+export function frameLines(stack: string | undefined, header?: StackHeader): string[] {
+  if (!stack) return []
+  const text = header ? stripHeader(stack, header) : stack
+  const lines = text
+    .split('\n')
+    .map((raw) => raw.trim())
+    .filter((line) => line.length > 0)
+  const v8 = lines.some((line) => line.startsWith('at '))
+  return lines.filter((line) => (v8 ? line.startsWith('at ') : line.includes('@')))
+}
+
+// Drops `Name: message` (or `Name` alone, for an empty message) when the stack
+// starts with it: covers server stacks without any frame line. Node internal
+// errors carry their code between name and message (`Error [ERR_X]: …`).
+function stripHeader(stack: string, header: StackHeader): string {
+  if (!stack.startsWith(header.type)) return stack
+  let rest = stack.slice(header.type.length)
+  const code = rest.match(/^ \[[^\]\n]*\]/)
+  if (code) rest = rest.slice(code[0].length)
+  for (const tail of [`: ${header.value}`, '']) {
+    if (!rest.startsWith(tail)) continue
+    const next = rest.charAt(tail.length)
+    if (next === '' || next === '\n' || next === '\r') return rest.slice(tail.length)
+  }
+  return stack
 }
 
 function parseLine(line: string): StackFrame | null {

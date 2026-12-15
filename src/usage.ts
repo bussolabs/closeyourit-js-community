@@ -18,6 +18,7 @@
 //   with parameters, users and IPs cannot even be expressed.
 
 import { utf8Bytes } from './budget'
+import { guard, guardMethods } from './guard'
 
 /// The three kinds of the contract: a route, a background job, a literal key
 /// declared by the application.
@@ -84,7 +85,7 @@ interface Entry {
 export class UsageRegistry {
   private entries = new Map<string, Entry>()
   private truncated = false
-  private windowStartedAt = new Date().toISOString()
+  private windowStartedAt = guard(() => new Date().toISOString(), '')
   private timer: ReturnType<typeof setInterval> | undefined
   private disposed = false
 
@@ -127,6 +128,14 @@ export class UsageRegistry {
   /// Closes the current window and hands it to `onFlush` (no-op if there is
   /// nothing to say). The registry restarts empty, with a new window.
   flush(): void {
+    // The flush also runs on the timer: neither preparing the window nor
+    // sending it may let an error propagate into the app or stop the following
+    // windows (CYJS-83). The load-bearing semantics is `last_seen_at`, a lost
+    // window falsifies nothing.
+    guard(() => this.closeWindow(), undefined)
+  }
+
+  private closeWindow(): void {
     if (this.entries.size === 0 && !this.truncated) return
 
     const window: UsageWindow = {
@@ -143,14 +152,7 @@ export class UsageRegistry {
     this.entries = new Map()
     this.truncated = false
     this.windowStartedAt = window.window_ended_at
-
-    try {
-      this.onFlush(window)
-    } catch {
-      // The flush also runs on the timer: an error must not propagate into the
-      // app nor stop the following windows. The load-bearing semantics is
-      // `last_seen_at`, a lost window falsifies nothing.
-    }
+    this.onFlush(window)
   }
 
   /// Stops the timer and delivers one last window. Afterwards, [record] is a no-op.
@@ -165,12 +167,21 @@ export class UsageRegistry {
 
   private ensureTimer(): void {
     if (this.timer !== undefined || this.flushIntervalMs <= 0) return
-    this.timer = setInterval(() => this.flush(), this.flushIntervalMs)
+    this.timer = setInterval(
+      () => guard(() => this.flush(), undefined),
+      this.flushIntervalMs,
+    )
     // In Node the timer must not keep the process alive (no-op in the browser).
     const t = this.timer as { unref?: () => void }
     if (typeof t.unref === 'function') t.unref()
   }
 }
+
+guardMethods(UsageRegistry.prototype, {
+  record: () => undefined,
+  flush: () => undefined,
+  dispose: () => undefined,
+})
 
 /// Splits [symbols] into blocks that stay under [maxBytes] and under [maxCount],
 /// without ever losing a symbol: a symbol larger than the budget goes alone (it

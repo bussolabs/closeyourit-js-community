@@ -4,6 +4,7 @@
 // canon). Before `init` every method is a no-op.
 
 import type { Client } from './client'
+import { debugAbsorbed, guard } from './guard'
 
 export class CloseYourItLogger {
   constructor(
@@ -41,6 +42,15 @@ export class CloseYourItLogger {
     message: string,
     attributes?: Record<string, unknown>,
   ): void {
-    this.getClient()?.log(level, message, attributes, this.name)
+    // The shared guard of the facade (CYJS-83): a logging call never throws.
+    let client: Client | null = null
+    guard(
+      () => {
+        client = this.getClient()
+        client?.log(level, message, attributes, this.name)
+      },
+      undefined,
+      (error) => debugAbsorbed(client?.options.debug, 'logger', error),
+    )
   }
 }

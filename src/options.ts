@@ -12,6 +12,7 @@ import {
 import type {
   BeforeSend,
   CloseYourItOptions,
+  FilterParameter,
   LogLevel,
   OnDiagnostic,
   TracePropagationTarget,
@@ -45,6 +46,7 @@ export interface ResolvedOptions {
   sendServerName: boolean
   maxQueue: number
   excludedExceptions: string[]
+  filterParameters: FilterParameter[]
   captureRequest: boolean
   trackPageviews: boolean
   respectDoNotTrack: boolean
@@ -104,6 +106,7 @@ export function resolveOptions(options: CloseYourItOptions): ResolvedOptions {
     sendServerName: options.sendServerName ?? true,
     maxQueue: positiveOr(options.maxQueue, 30),
     excludedExceptions: options.excludedExceptions ?? [],
+    filterParameters: resolveFilterParameters(options.filterParameters),
     captureRequest: options.captureRequest ?? true,
     trackPageviews: options.trackPageviews ?? false,
     respectDoNotTrack: options.respectDoNotTrack ?? true,
@@ -149,6 +152,16 @@ export function resolveOptions(options: CloseYourItOptions): ResolvedOptions {
     tracePropagationTargets: options.tracePropagationTargets ?? [],
     enabled: options.enabled ?? true,
   }
+}
+
+// CYJS-85 — only strings and RegExps are kept: a wrong entry (a number, `null`,
+// an object from an untyped config) is dropped instead of breaking the scrubber.
+function resolveFilterParameters(value: unknown): FilterParameter[] {
+  if (!Array.isArray(value)) return []
+  return value.filter(
+    (entry): entry is FilterParameter =>
+      typeof entry === 'string' || entry instanceof RegExp,
+  )
 }
 
 function clampRate(rate: number | undefined): number {

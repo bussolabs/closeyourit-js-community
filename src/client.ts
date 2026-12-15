@@ -4,6 +4,7 @@
 // injectable for tests. No method throws.
 
 import type { BreadcrumbInput } from './breadcrumbs'
+import { acceptedReportId, notifyReport } from './reportBridge'
 import { Deduplicator, dedupKey } from './dedup'
 import {
   buildErrorEvent,
@@ -48,7 +49,10 @@ import {
 import { createScopeStorage } from './asyncContext'
 import type { ScopeStorage } from './asyncContext'
 import { Diagnostics, diagnosticsSuppressed, errorName } from './diagnostics'
+import { guard, guardAsync, guardMethods, runApplication } from './guard'
 import { Scope } from './scope'
+import { frameLines } from './stackTrace'
+import type { StackHeader } from './stackTrace'
 import { Stats } from './stats'
 import {
   formatTraceparent,
@@ -136,7 +140,10 @@ export class Client {
   private readonly usage: UsageRegistry | undefined
 
   constructor(rawOptions: CloseYourItOptions, deps: ClientDeps = {}) {
-    this.options = resolveOptions(rawOptions)
+    this.options =
+      guard(() => resolveOptions(rawOptions), undefined) ??
+      resolveOptions({ endpointUrl: '', projectId: '', enabled: false })
+    deps = guard(() => ({ ...deps }), {})
     this.stats = deps.stats ?? new Stats()
     this.diagnostics = new Diagnostics(this.options.onDiagnostic)
     this.baseScope = deps.scope ?? new Scope(this.options.maxBreadcrumbs)
@@ -248,7 +255,7 @@ export class Client {
       const key = dedupKey(
         normalized.type,
         normalized.value,
-        topFrameKey(normalized.stack),
+        topFrameKey(normalized.stack, normalized),
       )
       if (this.dedup.isDuplicate(key)) return
       // Marked BEFORE sampling (gem parity): an error dropped by sampling is not
@@ -271,8 +278,9 @@ export class Client {
         contexts: hint.contexts,
         request: this.autoRequest(),
         serverName: this.serverName,
+        filterParameters: this.options.filterParameters,
       })
-      this.enqueue(payload, this.eventsIngestUri, capEventToBudget)
+      this.enqueue(payload, this.eventsIngestUri, capEventToBudget, true)
     })
   }
 
@@ -334,6 +342,7 @@ export class Client {
           logger,
           traceId: this.scope.traceId,
           attributes,
+          filterParameters: this.options.filterParameters,
         }),
       )
     })
@@ -343,6 +352,8 @@ export class Client {
 
   /** Internal adapter bridge: shared redaction, delivery limits and diagnostics. */
   captureMetric(payload: EventPayload): void {
+    if (typeof payload !== 'object' || payload === null || Array.isArray(payload))
+      return
     if (!this.enabled) return
     this.guarded('captureMetric', () => {
       this.enqueue(payload, metricsUri(this.options), capGenericToBudget)
@@ -353,38 +364,46 @@ export class Client {
   /// `slowMethodThresholdMs`. Preserves synchronicity: a synchronous body
   /// returns the value, an async body returns the Promise (measured on settle).
   /// The metric is sent even if the body throws. NEVER sampled.
-  /// Empty label → immediate TypeError even with the client disabled (programmer
-  /// error, it must surface deterministically).
+  /// Invalid labels run the body without measuring. The measuring itself is guarded:
+  /// the body's result or exception always reaches the caller intact (CYJS-83).
   measure<T>(
     label: string,
     body: () => T,
     opts: { args?: Record<string, unknown> } = {},
   ): T {
-    if (typeof label !== 'string' || label.trim().length === 0) {
-      throw new TypeError(
-        'closeyourit: measure(label) requires a non-empty label (it is the metric fingerprint)',
-      )
-    }
+    if (typeof body !== 'function') return undefined as T
+    if (typeof label !== 'string' || label.trim().length === 0) return body()
 
-    const start = this.nowMs()
+    const start = guard(() => this.nowMs(), undefined)
     const finish = (): void => {
-      const duration = this.nowMs() - start
-      this.recordSlowMethod(label, duration, opts.args)
+      guard(
+        () => {
+          if (start === undefined) return
+          const duration = this.nowMs() - start
+          this.recordSlowMethod(label, duration, opts?.args)
+        },
+        undefined,
+        (error) => this.absorb('measure', error),
+      )
     }
 
     try {
       const result = body()
-      if (isThenable(result)) {
-        return (result as Promise<unknown>).then(
-          (value) => {
-            finish()
-            return value
-          },
-          (error: unknown) => {
-            finish()
-            throw error
-          },
-        ) as T
+      if (guard(() => isThenable(result), false)) {
+        return guard(
+          () =>
+            (result as Promise<unknown>).then(
+              (value) => {
+                finish()
+                return value
+              },
+              (error: unknown) => {
+                finish()
+                throw error
+              },
+            ) as T,
+          result,
+        )
       }
       finish()
       return result
@@ -548,6 +567,7 @@ export class Client {
   /// (`trackingOptedOut`). Goes through `enqueue` → honours `beforeSend`
   /// and the counters like the other sends. `environment` added here.
   captureReplayChunk(chunk: EventPayload): void {
+    if (typeof chunk !== 'object' || chunk === null || Array.isArray(chunk)) return
     if (!this.enabled) return
     if (!isBrowser()) return
     if (trackingOptedOut(this.options)) return
@@ -618,7 +638,7 @@ export class Client {
 
   addBreadcrumb(input: BreadcrumbInput): void {
     if (!this.options.breadcrumbs) return
-    this.scope.addBreadcrumb(input)
+    this.scope.addBreadcrumb(input, this.options.filterParameters)
   }
 
   clearScope(): void {
@@ -693,16 +713,48 @@ export class Client {
   /// To be wrapped around the request handler (e.g. server middleware).
   /// Returns [fn]'s value; a Promise is propagated (the isolation covers the await).
   runWithScope<T>(fn: (scope: Scope) => T): T {
-    const forked = this.scope.fork({ freshTrace: true })
-    forked.setTraceId(uuidV4().replace(/-/g, ''))
-    return this.runInScope(forked, fn)
+    if (typeof fn !== 'function') return undefined as T
+    return runApplication(
+      fn,
+      (app) => {
+        const forked = this.forkScope(true)
+        forked.setTraceId(uuidV4().replace(/-/g, ''))
+        return this.runInScope(forked, app)
+      },
+      () => fn(new Scope()),
+    )
   }
 
   /// Runs [fn] with a temporary scope forked from the current one (trace_id and
   /// breadcrumbs inherited): changes made inside do not leak out. Useful for a
   /// capture with additional context without dirtying the shared scope.
   withScope<T>(fn: (scope: Scope) => T): T {
-    return this.runInScope(this.scope.fork(), fn)
+    if (typeof fn !== 'function') return undefined as T
+    return runApplication(
+      fn,
+      (app) => this.runInScope(this.forkScope(false), app),
+      () => fn(new Scope()),
+    )
+  }
+
+  // The fork copies values the application set (a context whose fields throw,
+  // for instance): if it fails, [fn] still runs isolated, in an empty scope
+  // that keeps only the correlation trace_id (CYJS-83).
+  private forkScope(freshTrace: boolean): Scope {
+    const forked = guard(
+      () => this.scope.fork({ freshTrace }),
+      undefined,
+      (error) => this.debugLog('scope fork failed, absorbed', error),
+    )
+    if (forked) {
+      if (!freshTrace && !forked.traceId) {
+        guard(() => forked.setTraceId(this.scope.traceId), undefined)
+      }
+      return forked
+    }
+    const empty = new Scope(this.options.maxBreadcrumbs)
+    if (!freshTrace) empty.setTraceId(this.scope.traceId)
+    return empty
   }
 
   // Activates [scope] for the duration of [fn]. On Node AsyncLocalStorage propagates
@@ -717,7 +769,9 @@ export class Client {
     try {
       return fn(scope)
     } finally {
-      this.syncScope = previous
+      guard(() => {
+        this.syncScope = previous
+      }, undefined)
     }
   }
 
@@ -735,9 +789,9 @@ export class Client {
   /// Flushes the buffered logs and the current usage window, then awaits the
   /// in-flight sends.
   async flush(): Promise<void> {
-    this.logBuffer.flush()
-    this.usage?.flush()
-    await this.transport.flush()
+    guard(() => this.logBuffer.flush(), undefined)
+    guard(() => this.usage?.flush(), undefined)
+    await guardAsync(() => this.transport.flush())
   }
 
   /// Shuts the client down: flushes the logs, awaits the sends, then notifies the
@@ -746,13 +800,16 @@ export class Client {
   /// the logs of the last flush and the completed sends, and no other diagnostic
   /// event follows it (Ruby gem parity, CYJS-9).
   async close(): Promise<void> {
-    this.logBuffer.dispose()
-    this.usage?.dispose()
-    await this.transport.flush()
-    if (!this.shutdownNotified) {
-      this.shutdownNotified = true
-      this.diagnostics.notify('shutdown', { stats: this.stats.toObject() })
-    }
+    notifyReport(this, null)
+    guard(() => this.logBuffer.dispose(), undefined)
+    guard(() => this.usage?.dispose(), undefined)
+    await guardAsync(() => this.transport.flush())
+    guard(() => {
+      if (!this.shutdownNotified) {
+        this.shutdownNotified = true
+        this.diagnostics.notify('shutdown', { stats: this.stats.toObject() })
+      }
+    }, undefined)
   }
 
   // -------------------------------------------------------------- internals
@@ -770,11 +827,7 @@ export class Client {
   // `beforeSend`, unserializable payload) return normally and are not counted
   // again here.
   private guarded(what: string, body: () => void): void {
-    try {
-      body()
-    } catch (error) {
-      this.absorb(what, error)
-    }
+    guard(body, undefined, (error) => this.absorb(what, error))
   }
 
   private absorb(what: string, error: unknown): void {
@@ -809,11 +862,15 @@ export class Client {
     payload: EventPayload,
     url: string,
     cap?: (payload: EventPayload) => EventPayload,
+    capturedError = false,
   ): void {
     // An event generated FROM the diagnostic callback must not produce telemetry
     // (nor touch the counters): diagnostics are zero-sum (CYJS-9).
     if (diagnosticsSuppressed()) return
 
+    // Keep only the SDK-generated identifier. Hooks may replace arbitrary fields;
+    // never correlate a replaced ID, a message or another channel's payload.
+    const originalId = capturedError ? payload.event_id : undefined
     const hook = this.options.beforeSend
     let body: EventPayload = payload
     if (hook) {
@@ -842,6 +899,9 @@ export class Client {
       body = capped
     }
     if (this.transport.send(body, url)) {
+      if (capturedError) {
+        notifyReport(this, acceptedReportId(body, originalId))
+      }
       this.stats.increment('enqueued')
       this.diagnostics.notify('enqueue', { path: pathOf(url) })
     }
@@ -937,22 +997,21 @@ export class Client {
     if (!this.enabled) return
     if (durationMs < this.options.slowMethodThresholdMs) return
 
-    // Runs inside `measure`, around the application's own code: a failure here
-    // must not replace the body's result or exception.
-    this.guarded('measure', () => {
-      this.enqueue(
-        buildSlowMethodEvent({
-          label,
-          durationMs,
-          environment: this.options.environment,
-          release: this.options.release,
-          traceId: this.scope.traceId,
-          args: this.options.captureMethodArguments ? args : undefined,
-        }),
-        metricsUri(this.options),
-        capGenericToBudget,
-      )
-    })
+    // Runs inside `measure`, around the application's own code: the caller
+    // guards it, so a failure here does not replace the body's result or exception.
+    this.enqueue(
+      buildSlowMethodEvent({
+        label,
+        durationMs,
+        environment: this.options.environment,
+        release: this.options.release,
+        traceId: this.scope.traceId,
+        args: this.options.captureMethodArguments ? args : undefined,
+        filterParameters: this.options.filterParameters,
+      }),
+      metricsUri(this.options),
+      capGenericToBudget,
+    )
   }
 
   private perfEnabled(): boolean {
@@ -960,7 +1019,10 @@ export class Client {
   }
 
   private scopeHash(): EventPayload {
-    return this.scope.toEventHash({ sendPii: this.options.sendPii })
+    return this.scope.toEventHash({
+      sendPii: this.options.sendPii,
+      filterParameters: this.options.filterParameters,
+    })
   }
 
   private autoRequest(): Record<string, unknown> | undefined {
@@ -998,6 +1060,34 @@ export class Client {
 /// people (pageviews, custom events, session replay); errors and logs keep
 /// flowing. Read at every send, so it follows the browser in real time (CYJS-74).
 /// A module function, not a getter: the minifier can shorten its name.
+guardMethods(Client.prototype, {
+  captureException: () => undefined,
+  captureMessage: () => undefined,
+  log: () => undefined,
+  captureMetric: () => undefined,
+  recordExternalHttp: () => undefined,
+  recordRepeatedHttp: () => undefined,
+  recordJank: () => undefined,
+  capturePageview: () => undefined,
+  captureEvent: () => undefined,
+  captureWebVitals: () => undefined,
+  captureReplayChunk: () => undefined,
+  recordUsage: () => undefined,
+  used: () => undefined,
+  setUser: () => undefined,
+  setTag: () => undefined,
+  setTags: () => undefined,
+  setExtra: () => undefined,
+  setContext: () => undefined,
+  setTraceId: () => undefined,
+  setReplaySessionId: () => undefined,
+  addBreadcrumb: () => undefined,
+  clearScope: () => undefined,
+  continueTrace: () => undefined,
+  getTraceHeaders: () => ({}),
+  notifyPageHiding: () => undefined,
+})
+
 export function trackingOptedOut(options: ResolvedOptions): boolean {
   return options.respectDoNotTrack && doNotTrackRequested()
 }
@@ -1042,12 +1132,11 @@ function defaultNowMs(): number {
     : Date.now()
 }
 
-// First useful stack line (crash frame) for the dedup key.
-function topFrameKey(stack: string | undefined): string | undefined {
-  if (!stack) return undefined
-  for (const raw of stack.split('\n')) {
-    const line = raw.trim()
-    if (line.startsWith('at ') || line.includes('@')) return line
-  }
-  return undefined
+// First useful stack line (crash frame) for the dedup key: same rules as
+// `parseStack`, so a message line with `@` is never taken as the frame.
+function topFrameKey(
+  stack: string | undefined,
+  header: StackHeader,
+): string | undefined {
+  return frameLines(stack, header)[0]
 }

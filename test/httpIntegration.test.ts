@@ -368,6 +368,112 @@ describe('http — XHR', () => {
       proto.send = realSend
     }
   })
+
+  it('a failing count reaches neither the request nor the page (CYJS-83)', () => {
+    const proto = XMLHttpRequest.prototype
+    const realOpen = proto.open
+    const realSend = proto.send
+    const sent = vi.fn()
+    proto.send = sent
+    const pageErrors = vi.fn()
+    window.addEventListener('error', pageErrors)
+
+    const h = harness()
+    vi.spyOn(h.client, 'addBreadcrumb').mockImplementation(() => {
+      throw new Error('count failed')
+    })
+    uninstall = installHttpInstrumentation(h.client)
+
+    try {
+      const xhr = new XMLHttpRequest()
+      // A method the browser accepts but our bookkeeping cannot upper-case.
+      const method = 42 as unknown as string
+      expect(() => xhr.open(method, 'https://api.ext/data')).not.toThrow()
+      expect(() => xhr.send('payload')).not.toThrow()
+      xhr.dispatchEvent(new Event('loadend'))
+
+      expect(sent).toHaveBeenCalledWith('payload')
+      expect(pageErrors).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('error', pageErrors)
+      uninstall()
+      uninstall = () => {}
+      proto.open = realOpen
+      proto.send = realSend
+    }
+  })
+})
+
+describe('http — the application request is never touched by our count (CYJS-83)', () => {
+  it('tracker failures preserve response and rejection identity without repeating fetch', async () => {
+    const response = { status: 200 } as Response
+    const error = new Error('application network failure')
+    const original = vi
+      .fn()
+      .mockResolvedValueOnce(response)
+      .mockRejectedValueOnce(error)
+    window.fetch = original
+    const h = harness({ detectPerformanceIssues: true })
+    vi.spyOn(RepeatedHttpTracker.prototype, 'record').mockImplementation(() => {
+      throw new Error('tracker failed')
+    })
+    uninstall = installHttpInstrumentation(h.client)
+    await expect(window.fetch('https://api.ext/users')).resolves.toBe(response)
+    await expect(window.fetch('https://api.ext/users')).rejects.toBe(error)
+    expect(original).toHaveBeenCalledTimes(2)
+  })
+
+  it('the application gets its response even when the internal count fails', async () => {
+    const response = { status: 200 } as Response
+    window.fetch = vi.fn(() => Promise.resolve(response))
+    const h = harness()
+    vi.spyOn(h.client, 'addBreadcrumb').mockImplementation(() => {
+      throw new Error('count failed')
+    })
+    uninstall = installHttpInstrumentation(h.client)
+
+    await expect(window.fetch('https://api.ext/users')).resolves.toBe(response)
+  })
+
+  it('a network error reaches the application as the browser raised it', async () => {
+    const failure = new TypeError('Failed to fetch')
+    window.fetch = vi.fn(() => Promise.reject(failure))
+    const h = harness({ detectPerformanceIssues: true })
+    vi.spyOn(h.client, 'recordExternalHttp').mockImplementation(() => {
+      throw new Error('count failed')
+    })
+    uninstall = installHttpInstrumentation(h.client)
+
+    await expect(window.fetch('https://api.ext/users')).rejects.toBe(failure)
+  })
+
+  it('a request our count cannot read goes out unchanged', async () => {
+    const response = { status: 204 } as Response
+    const original = vi.fn(() => Promise.resolve(response))
+    window.fetch = original
+    const h = harness({}, () => {
+      throw new Error('clock failed')
+    })
+    uninstall = installHttpInstrumentation(h.client)
+    const init = {
+      get method(): string {
+        throw new Error('unreadable init')
+      },
+    } as RequestInit
+
+    await expect(window.fetch('https://api.ext/x', init)).resolves.toBe(response)
+    expect(original).toHaveBeenCalledTimes(1)
+    expect(original.mock.calls[0]![0]).toBe('https://api.ext/x')
+    expect(original.mock.calls[0]![1] === init).toBe(true)
+  })
+
+  it('a fetch replacement that returns no promise is handed back as is', () => {
+    window.fetch = vi.fn(() => undefined as unknown as Promise<Response>)
+    const h = harness()
+    uninstall = installHttpInstrumentation(h.client)
+
+    expect(window.fetch('https://api.ext/x')).toBeUndefined()
+  })
 })
 
 // Spy on the real tracker method: the instrumentation creates its own tracker,

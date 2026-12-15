@@ -6,6 +6,7 @@
 // apart from a `beforeSend` drop or a 5xx (CYJS-9).
 
 import type { DropReason, StatsSnapshot } from './types'
+import { guardMethods } from './guard'
 
 export type { StatsSnapshot } from './types'
 
@@ -60,11 +61,21 @@ export class Stats {
 
   /// Increments an aggregate counter ([enqueued]/[sent] in normal use).
   increment(key: StatKey): void {
+    if (
+      typeof key !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(this.counts, key)
+    )
+      return
     this.counts[key] += 1
   }
 
   /// Current value of an aggregate counter.
   get(key: StatKey): number {
+    if (
+      typeof key !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(this.counts, key)
+    )
+      return 0
     return this.counts[key]
   }
 
@@ -72,6 +83,7 @@ export class Stats {
   /// (client-side drops) or `failed` (`response`/`network`, send attempted)
   /// and always the reason's counter in `reasons`.
   record(reason: DropReason): void {
+    if (!DROP_REASONS.includes(reason)) return
     this.reasons[reason] += 1
     if (FAILED_REASONS.has(reason)) this.counts.failed += 1
     else this.counts.dropped += 1
@@ -95,3 +107,12 @@ export class Stats {
     for (const reason of DROP_REASONS) this.reasons[reason] = 0
   }
 }
+
+guardMethods(Stats.prototype, {
+  increment: () => undefined,
+  get: () => 0,
+  record: () => undefined,
+  recordTimeout: () => undefined,
+  toObject: emptyStatsSnapshot,
+  reset: () => undefined,
+})

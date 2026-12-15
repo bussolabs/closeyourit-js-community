@@ -2,7 +2,9 @@
 // fields, like the rest of the wire contract (closeyourit-docs/API.md §4.4).
 // NO identifying signal travels in the body: IP and User-Agent are derived by the
 // server from the request; of the query ONLY the 3 UTM keys travel (never the
-// whole query). `path` never carries the query string. `environment` is added
+// whole query). `path` never carries the query string. Of the referrer ONLY
+// scheme + host travel (never path, query, fragment or credentials: the server
+// keeps only the host anyway), whatever `sendPii` says. `environment` is added
 // by the client when sending (it is the one that knows the resolved environment).
 //
 // It assumes a browser context: the only caller, `Client.capturePageview`, gates
@@ -50,7 +52,8 @@ export function buildPageview(overrides: { path?: string } = {}): PageviewPayloa
     occurred_at: new Date().toISOString(),
   }
 
-  if (document.referrer) payload.referrer = document.referrer
+  const referrer = referrerHost(document.referrer)
+  if (referrer) payload.referrer = referrer
 
   // Viewport width: the server classifies it into a screen-size category
   // (never the raw value as a dimension — only the class). Always present in the browser.
@@ -63,4 +66,19 @@ export function buildPageview(overrides: { path?: string } = {}): PageviewPayloa
   }
 
   return payload
+}
+
+/// Reduces the referrer to `scheme://host[:port]`: path, query, fragment and
+/// userinfo stay in the browser. Built by hand instead of `URL.origin`, which is
+/// "null" for non-special schemes (`android-app://com.google.android.gm/`) and
+/// would lose the app referrers. Unparseable or host-less → `undefined` (the
+/// server would drop it anyway).
+function referrerHost(href: string): string | undefined {
+  if (!href) return undefined
+  try {
+    const url = new URL(href)
+    return url.host ? `${url.protocol}//${url.host}` : undefined
+  } catch {
+    return undefined
+  }
 }

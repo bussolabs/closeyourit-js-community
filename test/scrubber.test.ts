@@ -22,6 +22,24 @@ describe('isSensitiveKey', () => {
     }
   })
 
+  it('recognizes the backend personal data and session names (CYJS-78)', () => {
+    for (const key of [
+      'phone',
+      'phoneNumber',
+      'telephone',
+      'mobile',
+      'dob',
+      'date_of_birth',
+      'passport_number',
+      'bearer',
+      'session_id',
+      'pin_code',
+      'card_pan',
+    ]) {
+      expect(isSensitiveKey(key)).toBe(true)
+    }
+  })
+
   it('includes email (browser hardening)', () => {
     expect(isSensitiveKey('email')).toBe(true)
     expect(isSensitiveKey('e-mail')).toBe(true)
@@ -75,8 +93,10 @@ describe('scrub', () => {
 
 describe('scrubMessage', () => {
   it('redacts the sensitive_key=value assignments', () => {
-    expect(scrubMessage('login failed password=hunter2 for user')).toContain(FILTERED)
-    expect(scrubMessage('token: abc123')).toBe(FILTERED)
+    expect(scrubMessage('login failed password=hunter2 for user')).toBe(
+      `login failed password=${FILTERED} for user`,
+    )
+    expect(scrubMessage('token: abc123')).toBe(`token: ${FILTERED}`)
   })
 
   it('leaves a message without secrets untouched', () => {
@@ -103,7 +123,7 @@ describe('NUL character removal (CYJS-86)', () => {
 
   it('removes NUL and redacts the credential, and a second pass changes nothing', () => {
     const once = scrubMessage('login failed\u0000 password=hunter2\u0000 for user')
-    expect(once).toBe(`login failed ${FILTERED} for user`)
+    expect(once).toBe(`login failed password=${FILTERED} for user`)
     expect(scrubMessage(once)).toBe(once)
   })
 
@@ -287,5 +307,126 @@ describe('scrubMessage — header with the value on the next line (CYJS-38)', ()
     expect(scrubMessage('Authorization:\n\norder 42 created')).toBe(
       `Authorization:${FILTERED}\n\norder 42 created`,
     )
+  })
+})
+
+// CYJS-85 — extra keys configured with `filterParameters`, same rule as the
+// Ruby gem and the Python SDK.
+describe('isSensitiveKey — filterParameters', () => {
+  it('keeps the built-in denylist only when no list is given', () => {
+    expect(isSensitiveKey('customer_code')).toBe(false)
+    expect(isSensitiveKey('customer_code', [])).toBe(false)
+    expect(isSensitiveKey('password', [])).toBe(true)
+  })
+
+  it('matches a string anywhere in the key', () => {
+    expect(isSensitiveKey('customer_code', ['customer_code'])).toBe(true)
+    expect(isSensitiveKey('billing_customer_code_v2', ['customer_code'])).toBe(true)
+    expect(isSensitiveKey('order_id', ['customer_code'])).toBe(false)
+  })
+
+  it('ignores case and separators on both sides', () => {
+    for (const key of [
+      'CustomerCode',
+      'customerCode',
+      'customer-code',
+      'CUSTOMER.CODE',
+    ]) {
+      expect(isSensitiveKey(key, ['customer_code'])).toBe(true)
+    }
+    expect(isSensitiveKey('customer_code', ['Customer-Code'])).toBe(true)
+  })
+
+  it('tests a RegExp on the key as it is', () => {
+    expect(isSensitiveKey('internal_note', [/^internal/])).toBe(true)
+    expect(isSensitiveKey('note_internal', [/^internal/])).toBe(false)
+    // No normalization for patterns: case is the pattern's own choice.
+    expect(isSensitiveKey('InternalNote', [/^internal/])).toBe(false)
+    expect(isSensitiveKey('InternalNote', [/^internal/i])).toBe(true)
+  })
+
+  it('gives the same answer every time with a global or sticky RegExp', () => {
+    for (const pattern of [/^internal/g, /internal/gy]) {
+      const seen = [1, 2, 3, 4].map(() => isSensitiveKey('internal_note', [pattern]))
+      expect(seen).toEqual([true, true, true, true])
+    }
+  })
+
+  it('ignores an entry made only of separators instead of matching every key', () => {
+    expect(isSensitiveKey('order_id', ['', '_', '-'])).toBe(false)
+  })
+})
+
+describe('scrub — filterParameters', () => {
+  it('redacts the configured keys at any depth and keeps the others readable', () => {
+    const result = scrub(
+      {
+        customer_code: 'C-42',
+        order: { CustomerCode: 'C-42', internal_note: 'vip', qty: 2 },
+        items: [{ internalRef: 'x', sku: 'A1' }],
+      },
+      ['customer_code', /^internal/i],
+    )
+    expect(result).toEqual({
+      customer_code: FILTERED,
+      order: { CustomerCode: FILTERED, internal_note: FILTERED, qty: 2 },
+      items: [{ internalRef: FILTERED, sku: 'A1' }],
+    })
+  })
+
+  it('without a list the output is the same as before', () => {
+    const input = { customer_code: 'C-42', password: 'x' }
+    expect(scrub(input)).toEqual({ customer_code: 'C-42', password: FILTERED })
+  })
+})
+
+// CYJS-78 — the shapes of the backend PII authority that the browser lacked: data
+// quoted with its keys (an object written to the console), a credential quoted in
+// prose and an email address. The shared examples are in scrubbingContract.test.ts.
+describe('scrubMessage — quoted data, prose credentials and emails (CYJS-78)', () => {
+  it('hides the whole value of a sensitive quoted key, nested blocks too', () => {
+    const input = '{"user":"mario","password":"hunter2","card":{"pan":"4242"}}'
+    expect(scrubMessage(input)).toBe(
+      `{"user":"mario","password":"${FILTERED}","card":"${FILTERED}"}`,
+    )
+  })
+
+  it('hides a value past the reading cap up to the end of the text', () => {
+    const input = `{"token":"${'a'.repeat(70000)}"} tail`
+    expect(scrubMessage(input)).toBe(`{"token":"${FILTERED}"`)
+  })
+
+  it('hides a credential quoted in a sentence', () => {
+    const credential = ['example', 'payload2', 'signature'].join('.')
+    expect(scrubMessage(`request rejected with Bearer ${credential}`)).toBe(
+      `request rejected with ${FILTERED}`,
+    )
+  })
+
+  it('leaves a sentence with an authentication word but no secret readable', () => {
+    for (const message of [
+      'The bearer of the news has arrived',
+      'serve Basic required.',
+      'invalid token for user 42',
+    ]) {
+      expect(scrubMessage(message)).toBe(message)
+    }
+  })
+
+  it('hides an email address written in a message', () => {
+    expect(scrubMessage('payment failed for customer anna.rossi@example.com')).toBe(
+      `payment failed for customer ${FILTERED}`,
+    )
+  })
+
+  it('is idempotent on every new shape', () => {
+    for (const input of [
+      '{"password":"hunter2","token":{"v":"x"}}',
+      'request rejected with Bearer abcdefgh-123',
+      'contact mario@example.com now',
+    ]) {
+      const once = scrubMessage(input)
+      expect(scrubMessage(once)).toBe(once)
+    }
   })
 })

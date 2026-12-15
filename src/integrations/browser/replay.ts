@@ -13,6 +13,7 @@
 // errors instead carry the id in `contexts.replay.replay_id` (via the scope).
 
 import type { Client } from '../../client'
+import { guard } from '../../guard'
 import { buildReplayChunk } from '../../replay'
 import { ensureReplaySession } from '../../session'
 import type { StorageLike } from '../../session'
@@ -52,20 +53,24 @@ export function installReplay(client: Client, deps: ReplayDeps = {}): () => void
   let buffer: unknown[] = []
   let seq = 0
 
+  // Runs on the interval and on the page listeners: a failure building or
+  // sending the chunk loses that chunk alone and never reaches the page (CYJS-83).
   const flush = (): void => {
     if (buffer.length === 0) return
     const events = buffer
     buffer = []
-    client.captureReplayChunk(
-      buildReplayChunk({
-        replaySessionId: session.id,
-        seq: seq++,
-        startedAt: session.startedAt,
-        events,
-        path: currentPath(),
-        user: client.scope.userId,
-      }),
-    )
+    guard(() => {
+      client.captureReplayChunk(
+        buildReplayChunk({
+          replaySessionId: session.id,
+          seq: seq++,
+          startedAt: session.startedAt,
+          events,
+          path: currentPath(),
+          user: client.scope.userId,
+        }),
+      )
+    }, undefined)
   }
 
   const record = deps.record ?? defaultRecord

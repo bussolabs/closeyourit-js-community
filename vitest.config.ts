@@ -1,7 +1,8 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
+    exclude: [...configDefaults.exclude, 'test/browser/**'],
     // The browser integrations (globalHandlers, breadcrumbs) touch window/document/fetch.
     environment: 'jsdom',
     // Coverage gate on the package core. Thresholds = ratchet: they may ONLY go up.

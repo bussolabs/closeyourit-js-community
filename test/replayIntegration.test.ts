@@ -187,6 +187,26 @@ describe('installReplay — chunk flush', () => {
     expect(client.chunks).toHaveLength(1)
     expect((client.chunks[0]!['events'] as unknown[]).length).toBe(200)
   })
+
+  it('a chunk that fails to go out never reaches the page and keeps the timer alive (CYJS-83)', () => {
+    const client = fakeClient({ replayFlushIntervalMs: 1000 })
+    client.captureReplayChunk.mockImplementation(() => {
+      throw new Error('send failed')
+    })
+    const rec = fakeRecorder()
+    uninstall = installReplay(client as unknown as Client, {
+      ...rec.deps,
+      storage: seededStorage(),
+      writeCorrelation: () => {},
+    })
+
+    rec.emit({ type: 2 })
+    expect(() => vi.advanceTimersByTime(1000)).not.toThrow()
+    rec.emit({ type: 3 })
+    expect(() => vi.advanceTimersByTime(1000)).not.toThrow()
+
+    expect(client.captureReplayChunk).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('installReplay — lifecycle', () => {

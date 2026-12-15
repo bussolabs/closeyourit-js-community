@@ -175,12 +175,14 @@ export function isSameOrigin(target: string, origin: string): boolean {
 
 /// Reads a header (case-insensitive) from a heterogeneous carrier: a getter
 /// `(name) => value`, a `Headers`, or a header map (Node) with string/array
-/// values. Of multiple values it takes the first. `undefined` if missing.
+/// values. Of multiple values it takes the first. `undefined` if missing, also
+/// when the carrier itself is missing or not an object (CYJS-83).
 export function readTraceHeader(
   carrier: TraceCarrier,
   name: string,
 ): string | undefined {
   if (typeof carrier === 'function') return orUndefined(carrier(name))
+  if (typeof carrier !== 'object' || carrier === null) return undefined
   if (typeof Headers !== 'undefined' && carrier instanceof Headers) {
     return orUndefined(carrier.get(name))
   }

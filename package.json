@@ -1,6 +1,6 @@
 {
   "name": "@bussolabs/closeyourit-js",
-  "version": "0.16.9",
+  "version": "0.20.1",
   "description": "CloseYourIt browser SDK: error monitoring, logs, cookieless website analytics and session replay (self-hosted, Sentry-compatible wire format)",
   "keywords": [
     "closeyourit",
@@ -101,6 +101,17 @@
       }
     },
     "./helpdesk/min": "./dist/helpdesk.min.js",
+    "./visual-report": {
+      "import": {
+        "types": "./dist/visual-report.d.mts",
+        "default": "./dist/visual-report.mjs"
+      },
+      "require": {
+        "types": "./dist/visual-report.d.ts",
+        "default": "./dist/visual-report.js"
+      }
+    },
+    "./visual-report/min": "./dist/visual-report.min.js",
     "./angular": {
       "import": {
         "types": "./dist/angular.d.mts",
@@ -189,6 +200,7 @@
     "node": ">=20.16"
   },
   "devDependencies": {
+    "@playwright/test": "1.58.2",
     "@angular/common": "22.2.1",
     "@angular/compiler": "22.2.1",
     "@angular/core": "22.2.1",
@@ -237,9 +249,11 @@
     "zone.js": "0.16.3"
   },
   "scripts": {
+    "test:visual-report": "playwright test --config playwright.visual-report.config.ts",
     "build": "node scripts/build.mjs",
     "test": "vitest run --coverage --maxWorkers=2",
     "test:watch": "vitest",
+    "test:hostile": "vitest run test/hostileInputs.test.ts test/internalFaults.test.ts test/httpIntegration.test.ts test/asyncContext.node.test.ts --maxWorkers=2",
     "lint": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

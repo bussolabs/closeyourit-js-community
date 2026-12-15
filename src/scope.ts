@@ -8,7 +8,8 @@
 import { Breadcrumb, BreadcrumbBuffer } from './breadcrumbs'
 import type { BreadcrumbInput } from './breadcrumbs'
 import { scrub } from './scrubber'
-import type { EventPayload, UserContext } from './types'
+import { guard, guardMethods } from './guard'
+import type { EventPayload, FilterParameter, UserContext } from './types'
 
 export class Scope {
   readonly breadcrumbs: BreadcrumbBuffer
@@ -51,8 +52,10 @@ export class Scope {
   /// Current user id as a string (for session replay correlation), or
   /// `undefined` if not set.
   get userId(): string | undefined {
-    const id = this.user?.['id']
-    return id === undefined || id === null ? undefined : String(id)
+    return guard(() => {
+      const id = this.user?.['id']
+      return id === undefined || id === null ? undefined : String(id)
+    }, undefined)
   }
 
   setTag(key: string, value: string): void {
@@ -60,6 +63,7 @@ export class Scope {
   }
 
   setTags(tags: Record<string, string>): void {
+    if (typeof tags !== 'object' || tags === null || Array.isArray(tags)) return
     Object.assign(this.tags, tags)
   }
 
@@ -101,8 +105,13 @@ export class Scope {
     this.request = request === null ? undefined : { ...request }
   }
 
-  addBreadcrumb(input: BreadcrumbInput): void {
-    this.breadcrumbs.add(new Breadcrumb(input))
+  /// [filterParameters] travels with the call instead of living on the scope: a
+  /// scope may be created outside the client, which knows the option (CYJS-85).
+  addBreadcrumb(
+    input: BreadcrumbInput,
+    filterParameters: readonly FilterParameter[] = [],
+  ): void {
+    this.breadcrumbs.add(new Breadcrumb(input, filterParameters))
   }
 
   /// Creates an isolated scope starting from this one: copies user/tags/extra/contexts/
@@ -154,23 +163,62 @@ export class Scope {
   /// `user` has its own dedicated policy (gem parity): without `sendPii` it is reduced
   /// to `{id}` (email & co. are not sent at all); with `sendPii` it travels whole —
   /// setting it is an explicit declaration of intent.
-  toEventHash(opts: { sendPii?: boolean } = {}): EventPayload {
+  /// [opts.filterParameters] adds the configured keys to the denylist (CYJS-85).
+  toEventHash(
+    opts: { sendPii?: boolean; filterParameters?: readonly FilterParameter[] } = {},
+  ): EventPayload {
     const hash: EventPayload = {}
+    const filters = opts.filterParameters ?? []
 
     if (this.user) {
       const user = (opts.sendPii ?? false) ? { ...this.user } : pickId(this.user)
       if (user) hash['user'] = user
     }
-    if (Object.keys(this.tags).length > 0) hash['tags'] = scrub(this.tags)
-    if (Object.keys(this.extra).length > 0) hash['extra'] = scrub(this.extra)
+    if (Object.keys(this.tags).length > 0) hash['tags'] = scrub(this.tags, filters)
+    if (Object.keys(this.extra).length > 0) hash['extra'] = scrub(this.extra, filters)
     if (Object.keys(this.contexts).length > 0) {
-      hash['contexts'] = scrub(this.contexts)
+      hash['contexts'] = scrub(this.contexts, filters)
     }
-    if (this.request) hash['request'] = scrub(this.request)
+    if (this.request) hash['request'] = scrub(this.request, filters)
     const crumbs = this.breadcrumbs.toJSON()
-    if (crumbs) hash['breadcrumbs'] = crumbs
+    if (crumbs) hash['breadcrumbs'] = scrubBreadcrumbData(crumbs, filters)
 
     return hash
+  }
+}
+
+guardMethods(Scope.prototype, {
+  setUser: () => undefined,
+  setTag: () => undefined,
+  setTags: () => undefined,
+  setExtra: () => undefined,
+  setContext: () => undefined,
+  setTraceId: () => undefined,
+  continueTrace: () => undefined,
+  setReplaySessionId: () => undefined,
+  setRequest: () => undefined,
+  addBreadcrumb: () => undefined,
+  clear: () => undefined,
+  fork: () => new Scope(),
+  toEventHash: () => ({}),
+})
+
+// A breadcrumb added straight on a scope (`withScope((scope) =>
+// scope.addBreadcrumb(…))`) was built without the configured keys: they are
+// applied again here, on `data` only, so the SDK's own fields (type, category,
+// level) are never redacted (CYJS-85).
+function scrubBreadcrumbData(
+  crumbs: EventPayload,
+  filters: readonly FilterParameter[],
+): EventPayload {
+  if (filters.length === 0) return crumbs
+  const values = crumbs['values'] as EventPayload[]
+  return {
+    values: values.map((crumb) =>
+      crumb['data'] === undefined
+        ? crumb
+        : { ...crumb, data: scrub(crumb['data'], filters) },
+    ),
   }
 }
 

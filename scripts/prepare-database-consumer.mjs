@@ -74,6 +74,21 @@ run(
   ['node_modules/prisma/build/index.js', 'generate', '--schema', 'schema.prisma'],
   directory,
 )
+const installedTree = JSON.parse(
+  run('npm', ['ls', 'effect', '--all', '--json'], directory),
+)
+let effectCopies = 0
+function verifyEffect(tree) {
+  for (const [name, dependency] of Object.entries(tree.dependencies ?? {})) {
+    if (name === 'effect') {
+      assert.equal(dependency.version, '3.22.1', 'Unexpected installed Effect version')
+      effectCopies++
+    }
+    verifyEffect(dependency)
+  }
+}
+verifyEffect(installedTree)
+assert.ok(effectCopies > 0, 'Effect is missing from the installed consumer')
 const packages = Object.fromEntries(
   Object.keys(
     JSON.parse(readFileSync(join(directory, 'package.json'))).dependencies,

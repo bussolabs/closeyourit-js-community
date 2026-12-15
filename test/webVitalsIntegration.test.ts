@@ -125,6 +125,25 @@ describe('installWebVitals', () => {
     expect(measure(calls[0]!, 'inp')!['value']).toBe(184)
   })
 
+  it('a send that fails on the page exit or on the courtesy timer never reaches the page (CYJS-83)', () => {
+    const { client } = harness()
+    vi.spyOn(client, 'captureWebVitals').mockImplementation(() => {
+      throw new Error('send failed')
+    })
+    const pageErrors = vi.fn()
+    window.addEventListener('error', pageErrors)
+    uninstall = installWebVitals(client)
+
+    report('TTFB', 412.3)
+    window.dispatchEvent(new Event('pagehide'))
+    report('LCP', 2431.4)
+    expect(() => vi.advanceTimersByTime(5000)).not.toThrow()
+
+    window.removeEventListener('error', pageErrors)
+    expect(client.captureWebVitals).toHaveBeenCalledTimes(2)
+    expect(pageErrors).not.toHaveBeenCalled()
+  })
+
   it('subscribes only once per page, with the library default behavior', () => {
     const { client } = harness()
     uninstall = installWebVitals(client)

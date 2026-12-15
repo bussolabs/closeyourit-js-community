@@ -50,6 +50,7 @@ describe('Transport', () => {
       stats,
       fetchImpl: vi.fn(ok(500)),
       timeoutMs: 0,
+      retryBaseDelayMs: 0,
     })
     transport.send({}, URL)
     await transport.flush()
@@ -86,6 +87,7 @@ describe('Transport', () => {
       stats,
       fetchImpl: vi.fn(() => Promise.reject(new Error('network'))),
       timeoutMs: 0,
+      retryBaseDelayMs: 0,
     })
     transport.send({}, URL)
     await transport.flush()
@@ -220,21 +222,32 @@ describe('Transport', () => {
     expect(diagnostic).toHaveBeenCalledWith('send', { status: 202 })
   })
 
-  it('non-2xx records the response reason and notifies drop with the status (4xx/429/5xx)', async () => {
-    for (const status of [404, 429, 503]) {
+  it('non-2xx records the response reason once and notifies drop with the status (4xx/429/5xx)', async () => {
+    // A transient status (429/503) is retried first; the final outcome is still
+    // recorded exactly once.
+    for (const [status, attempts] of [
+      [404, 1],
+      [429, 3],
+      [503, 3],
+    ] as const) {
       const stats = new Stats()
       const diagnostic = vi.fn()
+      const fetchImpl = vi.fn(ok(status))
       const transport = new Transport({
         auth: { kind: 'bearer', secret: 't' },
         stats,
-        fetchImpl: vi.fn(ok(status)),
+        fetchImpl,
         timeoutMs: 0,
+        retryBaseDelayMs: 0,
         diagnostic,
       })
       transport.send({}, URL)
       await transport.flush()
+      expect(fetchImpl).toHaveBeenCalledTimes(attempts)
       expect(stats.toObject().reasons.response).toBe(1)
+      expect(stats.get('failed')).toBe(1)
       expect(stats.get('dropped')).toBe(0)
+      expect(diagnostic).toHaveBeenCalledTimes(1)
       expect(diagnostic).toHaveBeenCalledWith('drop', { reason: 'response', status })
     }
   })
@@ -247,6 +260,7 @@ describe('Transport', () => {
       stats,
       fetchImpl: vi.fn(() => Promise.reject(new TypeError('failed to fetch'))),
       timeoutMs: 0,
+      retryBaseDelayMs: 0,
       diagnostic,
     })
     transport.send({}, URL)
@@ -270,6 +284,7 @@ describe('Transport', () => {
       stats,
       fetchImpl: vi.fn(() => Promise.reject(abortError)),
       timeoutMs: 0,
+      retryBaseDelayMs: 0,
       diagnostic,
     })
     transport.send({}, URL)
@@ -363,5 +378,32 @@ describe('Transport', () => {
       reason: 'error',
       error: 'TypeError',
     })
+  })
+})
+
+describe('browser keepalive budget', () => {
+  it('shares in-flight bytes across clients and recovers after a burst', async () => {
+    const flags: boolean[] = []
+    const makeClient = () =>
+      new Transport({
+        auth: { kind: 'bearer', secret: 't' },
+        stats: new Stats(),
+        timeoutMs: 0,
+        fetchImpl: (url, init) => {
+          flags.push(Boolean(init?.keepalive))
+          return fetch(url, init)
+        },
+      })
+    const clients = [makeClient(), makeClient()]
+    const send = (i: number, value: string) =>
+      clients[i % 2]!.send({ value }, 'data:text/plain,ok')
+    for (let i = 0; i < 20; i++) send(i, 'x'.repeat(10_000))
+    await Promise.all(clients.map((client) => client.flush()))
+    expect(flags).toHaveLength(20)
+    expect(flags.filter(Boolean)).toHaveLength(5)
+    send(0, '€'.repeat(21_000))
+    send(1, 'x'.repeat(59_000))
+    await Promise.all(clients.map((client) => client.flush()))
+    expect(flags.slice(-2)).toEqual([false, true])
   })
 })
