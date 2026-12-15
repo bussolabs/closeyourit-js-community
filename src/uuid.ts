@@ -3,41 +3,27 @@
 
 function randomBytes(length: number): Uint8Array {
   const bytes = new Uint8Array(length)
-  const cryptoObj = (globalThis as { crypto?: Crypto }).crypto
-  if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
-    cryptoObj.getRandomValues(bytes)
+  const source = globalThis.crypto
+  if (source && typeof source.getRandomValues === 'function') {
+    source.getRandomValues(bytes)
     return bytes
   }
-  for (let i = 0; i < length; i++) {
-    bytes[i] = Math.floor(Math.random() * 256)
-  }
-  return bytes
+  // Assignment to a Uint8Array truncates each sample to an unsigned byte.
+  return bytes.map(() => Math.random() * 256)
 }
 
-/// Canonical UUID v4 (with dashes).
+/// Canonical UUID v4 (with dashes). Session-only callers need no formatting code.
 export function uuidV4(): string {
-  const b = randomBytes(16)
-  // Version (4) and variant (10xx) per RFC 4122.
-  b[6] = (b[6]! & 0x0f) | 0x40
-  b[8] = (b[8]! & 0x3f) | 0x80
-  const hex: string[] = []
-  for (let i = 0; i < 16; i++) hex.push(b[i]!.toString(16).padStart(2, '0'))
-  return (
-    hex.slice(0, 4).join('') +
-    '-' +
-    hex.slice(4, 6).join('') +
-    '-' +
-    hex.slice(6, 8).join('') +
-    '-' +
-    hex.slice(8, 10).join('') +
-    '-' +
-    hex.slice(10, 16).join('')
-  )
+  const hex = uuidV4NoDashes()
+  return hex.replace(/(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
 }
 
-/// UUID v4 without dashes — the `event_id` format accepted by the ingest.
+/// UUID v4 without dashes — the event_id format accepted by the ingest.
 export function uuidV4NoDashes(): string {
-  return uuidV4().replace(/-/g, '')
+  const bytes = randomBytes(16)
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /// W3C Trace Context span-id: 8 random bytes in hex (16 chars). It identifies

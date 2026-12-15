@@ -32,19 +32,32 @@ let memorySession: ReplaySession | null = null
 /// default (`sessionStorage` if available), `null` forces the in-memory fallback.
 export function ensureReplaySession(
   storage: StorageLike | null | undefined = defaultStorage(),
-  now: () => number = () => Date.now(),
+  now: () => number = Date.now,
 ): ReplaySession {
-  const store = storage === undefined ? defaultStorage() : storage
-  if (store) {
-    const existing = readStored(store)
-    if (existing) return existing
-    const created: ReplaySession = { id: uuidV4NoDashes(), startedAt: now() }
-    writeStored(store, created)
-    return created
+  if (!storage && memorySession) return memorySession
+  if (storage) {
+    try {
+      const raw = storage.getItem(REPLAY_STORAGE_KEY)
+      if (raw) {
+        const { id, startedAt } = JSON.parse(raw) as Partial<ReplaySession>
+        if (typeof id === 'string' && typeof startedAt === 'number')
+          return { id, startedAt }
+      }
+    } catch {
+      // Unavailable storage or a malformed session. Create a fresh id.
+    }
   }
-  if (memorySession) return memorySession
-  memorySession = { id: uuidV4NoDashes(), startedAt: now() }
-  return memorySession
+
+  const created = { id: uuidV4NoDashes(), startedAt: now() }
+  if (!storage) memorySession = created
+  else {
+    try {
+      storage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(created))
+    } catch {
+      // The session remains usable when the storage quota is exhausted.
+    }
+  }
+  return created
 }
 
 /// Clears the in-memory fallback. Tests only (isolates sessions between cases).
@@ -52,36 +65,9 @@ export function resetReplaySessionMemory(): void {
   memorySession = null
 }
 
-function readStored(storage: StorageLike): ReplaySession | null {
-  let raw: string | null
-  try {
-    raw = storage.getItem(REPLAY_STORAGE_KEY)
-  } catch {
-    return null
-  }
-  if (!raw) return null
-  try {
-    const parsed = JSON.parse(raw) as Partial<ReplaySession>
-    if (typeof parsed.id === 'string' && typeof parsed.startedAt === 'number') {
-      return { id: parsed.id, startedAt: parsed.startedAt }
-    }
-  } catch {
-    // corrupted value → regenerate
-  }
-  return null
-}
-
-function writeStored(storage: StorageLike, session: ReplaySession): void {
-  try {
-    storage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(session))
-  } catch {
-    // quota exceeded or access denied: the session stays valid for the page
-  }
-}
-
 function defaultStorage(): StorageLike | null {
   try {
-    if (typeof sessionStorage !== 'undefined') return sessionStorage
+    return sessionStorage
   } catch {
     // accessing sessionStorage may throw (cross-origin iframe, storage off)
   }

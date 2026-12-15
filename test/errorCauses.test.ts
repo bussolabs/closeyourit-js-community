@@ -227,7 +227,8 @@ describe('error cause chains', () => {
     let cause: unknown
     for (let index = 0; index < 10; index++)
       cause = Object.assign(error('safe', cause), {
-        message: '😀'.repeat(30000),
+        // Each message fits the scrubber's 64 KiB scan limit. Ten still exceed the event budget.
+        message: '😀'.repeat(16384),
         name: `Error${index}`,
       })
     const payload = capEvent(event(cause), MAX_PAYLOAD_BYTES)

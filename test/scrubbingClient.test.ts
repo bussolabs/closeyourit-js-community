@@ -43,6 +43,20 @@ afterEach(() => {
 })
 
 describe('Client — personal data in a report (CYJS-78)', () => {
+  it('removes recognizable credentials and local home folders before transport', () => {
+    const { client, sent } = makeClient()
+    const token = 'ghp' + '_' + '0'.repeat(36)
+    const input = 'request from /home/guest/app failed: ' + token
+    const expected = 'request from ~/app failed: [FILTERED:github_token]'
+    client.addBreadcrumb({ category: 'request', message: input })
+    client.captureException(new Error(input))
+
+    const payload = JSON.stringify(sent[0])
+    expect(payload).not.toContain(token)
+    expect(payload).not.toContain('/home/guest/')
+    expect(payload.split(expected)).toHaveLength(3)
+  })
+
   it('hides a phone number attached to an error', () => {
     const { client, sent } = makeClient()
     client.setExtra('phone', '+39 333 123 4567')

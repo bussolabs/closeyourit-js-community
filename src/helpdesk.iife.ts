@@ -4,12 +4,11 @@
 
 import { mountHelpdesk, mountHelpdeskFromScript } from './helpdesk'
 
-const script = typeof document === 'undefined' ? null : document.currentScript
-
 if (typeof document !== 'undefined') {
-  if (document.body) mountHelpdeskFromScript(script)
-  else
-    document.addEventListener('DOMContentLoaded', () => mountHelpdeskFromScript(script))
+  const script = document.currentScript
+  const mount = () => mountHelpdeskFromScript(script)
+  if (document.body) mount()
+  else document.addEventListener('DOMContentLoaded', mount)
 }
 
 export { mountHelpdesk as mount }

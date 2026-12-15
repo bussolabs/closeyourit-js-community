@@ -31,7 +31,10 @@
 // injected by `beforeSend`) that the specific strategy did not anticipate.
 
 import type { EventPayload } from './types'
+import { utf8Bytes } from './utf8'
 import { toWireJson } from './wireJson'
+
+export { utf8Bytes } from './utf8'
 
 /// Conservative budget per single HTTP request, in UTF-8 bytes of the JSON body
 /// (NOT compressed — the transport does not gzip). Derived from the contract (API.md §6):
@@ -98,33 +101,6 @@ const GENERIC_KEEP = new Set([
   'timestamp',
   'truncated',
 ])
-
-// Shared encoder (browser + Node ≥ 20): `TextEncoder().encode` counts the real
-// UTF-8 bytes. Lazily cached on the first call; missing only in minimal environments.
-let cachedEncoder: TextEncoder | undefined
-
-/// UTF-8 bytes of [value] (not characters): the metric the server compares.
-export function utf8Bytes(value: string): number {
-  if (typeof TextEncoder === 'function') {
-    cachedEncoder ??= new TextEncoder()
-    return cachedEncoder.encode(value).length
-  }
-  return manualUtf8Bytes(value)
-}
-
-// Fallback without `TextEncoder`: sums the bytes per code point (`for…of` iterates
-// by code point, so surrogate pairs count 4 bytes only once).
-function manualUtf8Bytes(value: string): number {
-  let bytes = 0
-  for (const ch of value) {
-    const cp = ch.codePointAt(0) ?? 0
-    if (cp <= 0x7f) bytes += 1
-    else if (cp <= 0x7ff) bytes += 2
-    else if (cp <= 0xffff) bytes += 3
-    else bytes += 4
-  }
-  return bytes
-}
 
 /// UTF-8 bytes of the payload serialized as JSON, with the same serializer as
 /// the transport (`bigint` as a decimal string). Throws on unserializable values.

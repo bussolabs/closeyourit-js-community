@@ -82,6 +82,27 @@ describe('help desk button', () => {
     expect(root().activeElement).toBe(field('textarea'))
   })
 
+  it('keeps form controls accessible and isolates the anti-spam field', () => {
+    mountHelpdesk(OPTIONS)
+    const panel = field<HTMLFormElement>('form')
+    const message = field<HTMLTextAreaElement>('textarea')
+    const email = field<HTMLInputElement>('input[type=email]')
+    const trap = field<HTMLInputElement>('input[name=website]')
+    expect(field('.toggle').getAttribute('aria-controls')).toBe(panel.id)
+    expect(panel.getAttribute('aria-label')).toBe(field('.title').textContent)
+    expect(panel.getAttribute('role')).toBe('dialog')
+    expect(panel.noValidate).toBe(true)
+    expect(message.labels?.[0]?.textContent).toBe('Your message')
+    expect(message.maxLength).toBe(4000)
+    expect(message.required).toBe(true)
+    expect(email.labels?.[0]?.textContent).toBe('Your email')
+    expect(email.autocomplete).toBe('email')
+    expect(trap.autocomplete).toBe('off')
+    expect(trap.tabIndex).toBe(-1)
+    expect(trap.getAttribute('aria-hidden')).toBe('true')
+    expect(field('.status').getAttribute('role')).toBe('status')
+  })
+
   it('closes on Escape and on the close button, giving focus back to the button', () => {
     mountHelpdesk(OPTIONS)
     const toggle = field<HTMLButtonElement>('.toggle')
@@ -141,6 +162,30 @@ describe('help desk button', () => {
     expect(
       (JSON.parse(init.body as string) as { message: string }).message,
     ).not.toContain('hunter2')
+  })
+
+  it('redacts known credential shapes and home paths before sending a request', async () => {
+    const fetchImpl = respondWith(202)
+    mountHelpdesk({ ...OPTIONS, fetchImpl: fetchImpl as unknown as typeof fetch })
+
+    await submit('failed /home/guest/app with ghp' + '_' + '0'.repeat(36))
+
+    const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit]
+    expect(JSON.parse(init.body as string).message).toBe(
+      'failed ~/app with [FILTERED:github_token]',
+    )
+  })
+
+  it('rejects programmatic submissions beyond the textarea limit', () => {
+    const fetchImpl = respondWith(202)
+    mountHelpdesk({ ...OPTIONS, fetchImpl: fetchImpl as unknown as typeof fetch })
+    field<HTMLTextAreaElement>('textarea').value = 'a'.repeat(4001)
+    field<HTMLFormElement>('form').dispatchEvent(
+      new Event('submit', { cancelable: true }),
+    )
+
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(field('.status').className).toBe('status error')
   })
 
   it('does not send an empty message', () => {

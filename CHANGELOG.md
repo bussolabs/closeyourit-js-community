@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-15
+
+### Fixed
+
+- Nei campi e nei messaggi il filtro riconosce anche credenziali, OTP e chiavi private. I nomi innocui come span_id, mapping e author restano leggibili. Verificati 106 campi e 36 messaggi del contratto Rails (CYRA-1142).
+
+- Nei testi liberi il filtro riconosce le credenziali, mantiene il tipo del dato oscurato e nasconde i nomi nelle cartelle personali. Un testo oltre 65.536 byte UTF-8 è oscurato per intero. Il modulo assistenza rifiuta i messaggi oltre 4.000 unità UTF-16 (CYRA-1142).
+
 ## [0.20.1] - 2026-12-15
 
 ### Fixed

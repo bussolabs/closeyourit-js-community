@@ -391,9 +391,17 @@ describe('scrubMessage — quoted data, prose credentials and emails (CYJS-78)',
     )
   })
 
-  it('hides a value past the reading cap up to the end of the text', () => {
+  it('discards the entire text when a quoted value exceeds the scan budget', () => {
     const input = `{"token":"${'a'.repeat(70000)}"} tail`
-    expect(scrubMessage(input)).toBe(`{"token":"${FILTERED}"`)
+    expect(scrubMessage(input)).toBe('[FILTERED:scan_limit]')
+  })
+
+  it('checks the scan boundary in UTF-8 bytes before stripping NULs', () => {
+    const limit = '😀'.repeat(16384)
+    expect(scrubMessage(limit)).toBe(limit)
+    expect(scrubMessage(limit + 'x')).toBe('[FILTERED:scan_limit]')
+    expect(scrubMessage(limit + '\0')).toBe('[FILTERED:scan_limit]')
+    expect(scrubMessage('a'.repeat(65537))).toBe('[FILTERED:scan_limit]')
   })
 
   it('hides a credential quoted in a sentence', () => {
@@ -429,4 +437,59 @@ describe('scrubMessage — quoted data, prose credentials and emails (CYJS-78)',
       expect(scrubMessage(once)).toBe(once)
     }
   })
+})
+
+describe('typed redactions in free text', () => {
+  it('keeps a single typed credential with each supported header scheme', () => {
+    for (const scheme of ['Bearer', 'Token', 'Basic', 'Bot']) {
+      const header = 'Authorization: ' + scheme + ' [FILTERED:github_token]'
+      expect(scrubMessage(header)).toBe(header)
+    }
+  })
+
+  it('does not trust surrounding data or an unterminated quoted marker', () => {
+    expect(scrubMessage('Authorization: Bearer [FILTERED:jwt] extra')).toBe(
+      'Authorization: [FILTERED]',
+    )
+    expect(scrubMessage('token=[FILTERED:jwt]&more')).toBe('token=[FILTERED]')
+    expect(scrubMessage('{"token":"[FILTERED:jwt]')).toBe('{"token":"[FILTERED]"')
+    expect(scrubMessage('{"token":"[FILTERED:jwt] extra"}')).toBe(
+      '{"token":"[FILTERED]"}',
+    )
+  })
+
+  it('hides a whole message when a recognizable credential crosses the byte limit', () => {
+    const marker = 'ghp' + '_' + '0'.repeat(36)
+    const prefix = ' '.repeat(65536 - marker.length)
+    expect(scrubMessage(prefix + marker)).toBe(prefix + '[FILTERED:github_token]')
+    expect(scrubMessage(prefix + marker + '!')).toBe('[FILTERED:scan_limit]')
+  })
+})
+
+describe('field boundaries and nested assignments', () => {
+  it('keeps diagnostic keys readable without losing inner credentials', () => {
+    const input = 'span_id=123 mapping=ok url=/path?a=1&otp=1234&b=2'
+    const result = 'span_id=123 mapping=ok url=/path?a=1&otp=[FILTERED]'
+    expect(scrubMessage(input)).toBe(result)
+    expect(scrubMessage(result)).toBe(result)
+    expect(scrubMessage('auth: Bearer abc xyz')).toBe('auth: [FILTERED]')
+    expect(scrubMessage('url=token=short')).toBe('url=token=[FILTERED]')
+  })
+
+  it('keeps project filters and recognizes word boundaries around digits', () => {
+    expect(isSensitiveKey('mapping', ['mapping'])).toBe(true)
+    expect(isSensitiveKey('companyPIN2')).toBe(true)
+    expect(isSensitiveKey('otp2Code')).toBe(true)
+    expect(isSensitiveKey('authoredBy')).toBe(false)
+  })
+})
+
+it('does not expose a nested quoted value when hiding an enclosing assignment', () => {
+  expect(scrubMessage('token={"password": "two words"} status=ok')).toBe(
+    'token=[FILTERED] status=ok',
+  )
+  expect(scrubMessage('otp="two words" status=ok')).toBe('otp=[FILTERED] status=ok')
+  expect(scrubMessage('password=[abc]suffix status=ok')).toBe(
+    'password=[FILTERED] status=ok',
+  )
 })

@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
@@ -8,7 +7,8 @@ import { compile } from 'svelte/compiler'
 import { expect, it } from 'vitest'
 
 it('preserves the real compiled Svelte boundary fallback and reset', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'cyi-svelte-render-'))
+  // Resolve every compiler-generated import through the project's Svelte package.
+  const directory = mkdtempSync(resolve('test', '.cyi-svelte-render-'))
   const source = `<script>
     let { onerror } = $props(); let failure = $state(0);
     export function fail() { failure++; }
@@ -22,10 +22,7 @@ it('preserves the real compiled Svelte boundary fallback and reset', () => {
     generate: 'client',
     dev: false,
     discloseVersion: false,
-  }).js.code.replace(
-    /from 'svelte\/internal\/client'/g,
-    `from '${import.meta.resolve('svelte/internal/client')}'`,
-  )
+  }).js.code
   writeFileSync(join(directory, 'component.mjs'), code)
   const script = `
 import assert from 'node:assert/strict';
@@ -49,11 +46,15 @@ await unmount(instance); dom.window.close(); console.log(JSON.stringify({ polici
 `
   writeFileSync(join(directory, 'render.mjs'), script)
   try {
-    const output = execFileSync(process.execPath, [join(directory, 'render.mjs')], {
-      encoding: 'utf8',
-      timeout: 15_000,
-      maxBuffer: 64_000,
-    })
+    const output = execFileSync(
+      process.execPath,
+      ['--conditions=browser', join(directory, 'render.mjs')],
+      {
+        encoding: 'utf8',
+        timeout: 15_000,
+        maxBuffer: 64_000,
+      },
+    )
     expect(JSON.parse(output)).toEqual({ policies: 2, captured: 1 })
   } finally {
     rmSync(directory, { recursive: true, force: true })

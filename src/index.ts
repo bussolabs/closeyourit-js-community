@@ -24,7 +24,7 @@ import { installNodeLifecycle } from './integrations/node/lifecycle'
 import { installProcessHandlers } from './integrations/node/processHandlers'
 import { CloseYourItLogger } from './logger'
 import { isSecretToken, resolveOptions, resolvedOptionsEqual } from './options'
-import { isBrowser, isNode } from './runtime'
+import { BROWSER_BUNDLE, isBrowser, isNode } from './runtime'
 import { Scope } from './scope'
 import type {
   CaptureHint,
@@ -193,7 +193,7 @@ function initClient(options: CloseYourItOptions): Client {
       if (client.options.captureResourceErrors) {
         uninstallResourceErrors = installResourceErrors(client)
       }
-    } else if (isNode()) {
+    } else if (!BROWSER_BUNDLE && isNode()) {
       uninstallHandlers = installProcessHandlers(client)
       uninstallLifecycle = installNodeLifecycle(client)
     }

@@ -2,6 +2,11 @@
 // under jsdom (tests) both `window` and `process` exist, and the correct
 // behavior is the browser one.
 
+// Only the standalone IIFE is browser-only. ESM and CJS detect the runtime on each call.
+declare const __CYI_BROWSER_BUNDLE__: boolean
+export const BROWSER_BUNDLE =
+  typeof __CYI_BROWSER_BUNDLE__ !== 'undefined' && __CYI_BROWSER_BUNDLE__
+
 /// `true` in a browser (or browser-like, e.g. jsdom) environment.
 export function isBrowser(): boolean {
   return typeof window !== 'undefined' && typeof document !== 'undefined'
@@ -49,7 +54,7 @@ export function runtimeContext(): Record<string, unknown> {
 /// link and the browser never reaches (`isNode` gate). Requires Node ≥20.16 —
 /// the minimum declared in `engines` (see `package.json`).
 export function serverName(): string | undefined {
-  if (!isNode()) return undefined
+  if (BROWSER_BUNDLE || !isNode()) return undefined
   try {
     const host = nodeOs()?.hostname?.()
     return typeof host === 'string' && host.length > 0 ? host : undefined
@@ -75,7 +80,7 @@ const SEMVER_RELEASE = /^v?\d+\.\d+\.\d+([-+.].+)?$/
 /// Isomorphic SDK: only ENV is read, NEVER a git subprocess. In the browser the
 /// release must be passed explicitly in the options (build-time inject).
 export function detectRelease(): string | undefined {
-  if (!isNode()) return undefined
+  if (BROWSER_BUNDLE || !isNode()) return undefined
   const env = process.env
   const tag = env.APP_GIT_TAG || env.GIT_TAG
   if (tag && SEMVER_RELEASE.test(tag)) return tag

@@ -61,7 +61,7 @@
 import { utf8Bytes } from './budget'
 import { errorName } from './diagnostics'
 import type { TransportAuth } from './options'
-import { isBrowser, isNode } from './runtime'
+import { BROWSER_BUNDLE, isBrowser, isNode } from './runtime'
 import type { Stats } from './stats'
 import type { DiagnosticDetails, DiagnosticEvent } from './types'
 import { SDK_NAME, SDK_VERSION } from './version'
@@ -100,9 +100,6 @@ const BEACON_CONTENT_TYPE = 'text/plain;charset=UTF-8'
 // healthy ingest answers with a few bytes, a proxy error page with some hundred
 // KB. Beyond it the body is cancelled and the connection closed, not reused.
 const DRAIN_MAX_BYTES = 1_048_576
-
-// The standalone browser script never manages a Node connection pool.
-declare const __CYI_BROWSER_BUNDLE__: boolean
 
 export interface TransportOptions {
   auth: TransportAuth
@@ -540,7 +537,7 @@ function targetOrigin(url: string): string {
 // cancelled. It never throws: the send is already counted (CYJS-82). Responses
 // without a body (204, test doubles) or already read are left alone.
 async function discardBody(response: Response): Promise<void> {
-  if (typeof __CYI_BROWSER_BUNDLE__ !== 'undefined' && __CYI_BROWSER_BUNDLE__) return
+  if (BROWSER_BUNDLE) return
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   let received = 0
   try {

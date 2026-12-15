@@ -1,7 +1,13 @@
 {
   "repository": "https://github.com/bussolabs/closeyourit-rails",
-  "commit": "c3a382ebdc7594ed9048c44048e66f3493fa0d6b",
+  "commit": "3c51fd487784bf905d5eda43f385eb0406a3103c",
   "source": "app/services/ingest/pii_scrubbing.rb",
   "contract": "scrubbing/v1",
-  "sha256sums": "5e6328b56eaf69760c39ab3fcf2cdeeb5e67599e73e0e807f40efbb64c487a40"
+  "sha256sums": "a463044a680406ce5bae21185eaeeed2256191f0d2344149f4e519aa9b2f53c9",
+  "recognizable_secrets": {
+    "repository": "https://github.com/bussolabs/closeyourit-rails",
+    "commit": "3c51fd487784bf905d5eda43f385eb0406a3103c",
+    "manifest": "secret_scrubbing_manifest.json",
+    "manifest_sha256": "a55de0cdefd481b6a1b1fa12af16360cdf8b4b6d5c177d61733c8ce4808aa53c"
+  }
 }
