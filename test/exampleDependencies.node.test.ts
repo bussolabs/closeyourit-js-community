@@ -12,6 +12,10 @@
 // Windows when the command is not a plain program name or path, fixed in
 // 7.1.1 and forced through `overrides` (CYJS-97).
 //
+// The Angular 22 example gets vite through @angular/build, which asks for an
+// exact release: 8.3.3 lets a network-exposed development server be driven to
+// remote code execution, so 8.3.7 is forced through `overrides` (CYJS-101).
+//
 // The Nuxt example gets tar 7.5.22 through @mapbox/node-pre-gyp (via
 // @vercel/nft): async extraction can be driven out of memory by an uncapped
 // symlink linkpath (GHSA-343g-5v7x-x325), fixed in 8.0.0 and upgraded to 8.0.2 through
@@ -39,6 +43,16 @@ const angularManifest = JSON.parse(
 const angularLock = JSON.parse(
   readFileSync(
     new URL('../examples/angular21/package-lock.json', import.meta.url),
+    'utf8',
+  ),
+) as { packages: Record<string, { version?: string }> }
+
+const angular22Manifest = JSON.parse(
+  readFileSync(new URL('../examples/angular/package.json', import.meta.url), 'utf8'),
+) as { overrides?: Record<string, unknown> }
+const angular22Lock = JSON.parse(
+  readFileSync(
+    new URL('../examples/angular/package-lock.json', import.meta.url),
     'utf8',
   ),
 ) as { packages: Record<string, { version?: string }> }
@@ -87,6 +101,16 @@ describe('angular21 example dependency pins', () => {
 
   it('locks a single copy of cross-spawn, at the fixed release', () => {
     expect(lockedVersions('cross-spawn', angularLock)).toEqual(['7.1.1'])
+  })
+})
+
+describe('angular 22 example dependency pins', () => {
+  it('overrides vite with the fixed release', () => {
+    expect(angular22Manifest.overrides?.vite).toBe('8.3.7')
+  })
+
+  it('locks a single copy of vite, at the fixed release', () => {
+    expect(lockedVersions('vite', angular22Lock)).toEqual(['8.3.7'])
   })
 })
 

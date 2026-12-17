@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.20.3] - 2026-12-17
+
+### Security
+
+- **Esempio Angular sulla versione sicura di Vite.** Il progetto di prova `examples/angular` passa lo strumento di sviluppo dalla 8.3.3 alla 8.3.7, che chiude una falla grave: il server di sviluppo raggiungibile dalla rete permetteva di eseguire codice da remoto. Il pacchetto pubblicato non cambia. (CYJS-101)
+
 ## [0.20.2] - 2026-12-15
 
 ### Fixed

@@ -11,6 +11,8 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    cooldown:
+      default-days: 3
     schedule:
       interval: weekly
     # Actions are pinned to SHA: Dependabot updates SHA and version comment
@@ -25,6 +27,8 @@ updates:
 
   - package-ecosystem: npm
     directory: /
+    cooldown:
+      default-days: 3
     schedule:
       interval: weekly
     versioning-strategy: increase
