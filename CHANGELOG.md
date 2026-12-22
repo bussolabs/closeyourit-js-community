@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.20.5] - 2026-12-22
+
+### Security
+
+- **Esempio database sulla versione sicura di mysql2.** Il progetto di prova `examples/node-database` passa la libreria MySQL dalla 3.24.5 alla 3.25.0, che chiude una falla: con il server in modalità NO_BACKSLASH_ESCAPES un testo costruito ad arte poteva iniettare comandi SQL. Il pacchetto pubblicato non cambia. (CYJS-103)
+
 ## [0.20.4] - 2026-12-22
 
 ### Security

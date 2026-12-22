@@ -7,6 +7,10 @@
 // 7.1.0, CYJS-96). These tests keep a lockfile regeneration from silently
 // bringing a vulnerable copy back.
 //
+// mysql2 3.24.5, asked for directly and by the Prisma CLI (which wants
+// 3.15.3), is exposed to SQL injection under the server's NO_BACKSLASH_ESCAPES
+// SQL mode: the example pins and overrides 3.25.0 (CYJS-103).
+//
 // The Angular 21 example gets cross-spawn through @modelcontextprotocol/sdk
 // (a development tool of @angular/cli): 7.1.0 allows command injection on
 // Windows when the command is not a plain program name or path, fixed in
@@ -86,6 +90,14 @@ describe('node-database example dependency pins', () => {
 
   it('locks a single copy of cross-spawn, at the fixed release', () => {
     expect(lockedVersions('cross-spawn')).toEqual(['7.1.0'])
+  })
+
+  it('overrides mysql2 with the fixed release', () => {
+    expect(manifest.overrides?.mysql2).toBe('3.25.0')
+  })
+
+  it('locks a single copy of mysql2, at the fixed release', () => {
+    expect(lockedVersions('mysql2')).toEqual(['3.25.0'])
   })
 
   it('locks every overridden package at its override', () => {

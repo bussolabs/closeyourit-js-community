@@ -4,7 +4,7 @@
   "type": "module",
   "dependencies": {
     "pg": "8.23.1",
-    "mysql2": "3.24.5",
+    "mysql2": "3.25.0",
     "drizzle-orm": "0.45.3",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0"
@@ -16,6 +16,6 @@
     "cross-spawn": "7.1.0",
     "deepmerge-ts": "8.0.0",
     "effect": "3.22.1",
-    "mysql2": "3.24.5"
+    "mysql2": "3.25.0"
   }
 }
