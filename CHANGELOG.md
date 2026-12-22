@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.20.4] - 2026-12-22
+
+### Security
+
+- **Esempio Angular sulla versione sicura di parse5.** Il progetto di prova `examples/angular` passa la libreria che legge le pagine web dalla 8.0.1 alla 8.1.1, che chiude una falla: un testo costruito ad arte poteva bloccare la lettura della pagina. Il pacchetto pubblicato non cambia. (CYJS-102)
+
 ## [0.20.3] - 2026-12-17
 
 ### Security

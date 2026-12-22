@@ -42,10 +42,19 @@
     "from the network. It comes from @angular/build 22.2.1, which requires 8.3.0 exactly: development tool",
     "only, it does not end up in the example's build nor in the published package. 8.3.7 is forced with",
     "an override; it requires rolldown ~1.2.18 and postcss ^8.5.32, so the lockfile moves vite's nested",
-    "rolldown to 1.2.18, postcss to 8.5.32 and nanoid to 3.3.20. See CYJS-101."
+    "rolldown to 1.2.18, postcss to 8.5.32 and nanoid to 3.3.20. See CYJS-101.",
+    "",
+    "parse5 8.0.1 has a known flaw: incorrect low-surrogate pairing can be abused for a denial of service.",
+    "It comes from @angular/build 22.2.1 and @angular/cli 22.2.1, which require parse5-html-rewriting-stream",
+    "8.0.1 exactly; that package accepts parse5 ^8.0.0. Development tool only, it does not end up in the",
+    "example's build nor in the published package. 8.1.1 is forced with an override; it requires entities",
+    "^9.0.0, so the lockfile adds a nested entities 9.0.0 under parse5 while the other packages keep",
+    "entities 8.1.0. When Angular requires a parse5-html-rewriting-stream that already brings parse5 8.1.1",
+    "or later, the parse5 override must be removed. See CYJS-102."
   ],
   "overrides": {
     "vite": "8.3.7",
+    "parse5": "8.1.1",
     "@modelcontextprotocol/server": "2.3.0",
     "zod": "4.6.6"
   }
