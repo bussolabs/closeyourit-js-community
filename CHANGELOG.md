@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.20.6] - 2026-12-23
+
+### Security
+
+- **Esempio Angular sulla versione sicura di domutils.** Il progetto di prova `examples/angular` passa la libreria che scorre le pagine web dalla 4.0.2 alla 4.1.0, che chiude una falla: documenti molto annidati o con moltissimi elementi potevano occupare a lungo il processore. Il pacchetto pubblicato non cambia. (CYJS-104)
+
 ## [0.20.5] - 2026-12-22
 
 ### Security

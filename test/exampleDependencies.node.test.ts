@@ -19,6 +19,9 @@
 // The Angular 22 example gets vite through @angular/build, which asks for an
 // exact release: 8.3.3 lets a network-exposed development server be driven to
 // remote code execution, so 8.3.7 is forced through `overrides` (CYJS-101).
+// It also gets domutils through beasties: 4.0.2 is flagged by dependency
+// scanning for excessive CPU use in removeSubsets() on deeply nested or wide
+// documents, so 4.1.0 is forced through `overrides` (CYJS-104).
 //
 // The Nuxt example gets tar 7.5.22 through @mapbox/node-pre-gyp (via
 // @vercel/nft): async extraction can be driven out of memory by an uncapped
@@ -123,6 +126,14 @@ describe('angular 22 example dependency pins', () => {
 
   it('locks a single copy of vite, at the fixed release', () => {
     expect(lockedVersions('vite', angular22Lock)).toEqual(['8.3.7'])
+  })
+
+  it('overrides domutils with the fixed release', () => {
+    expect(angular22Manifest.overrides?.domutils).toBe('4.1.0')
+  })
+
+  it('locks a single copy of domutils, at the fixed release', () => {
+    expect(lockedVersions('domutils', angular22Lock)).toEqual(['4.1.0'])
   })
 })
 

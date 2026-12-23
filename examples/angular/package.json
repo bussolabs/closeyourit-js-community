@@ -50,11 +50,19 @@
     "example's build nor in the published package. 8.1.1 is forced with an override; it requires entities",
     "^9.0.0, so the lockfile adds a nested entities 9.0.0 under parse5 while the other packages keep",
     "entities 8.1.0. When Angular requires a parse5-html-rewriting-stream that already brings parse5 8.1.1",
-    "or later, the parse5 override must be removed. See CYJS-102."
+    "or later, the parse5 override must be removed. See CYJS-102.",
+    "",
+    "domutils 4.0.2 is flagged by dependency scanning: many nodes from deeply nested or wide documents",
+    "cause excessive CPU use in removeSubsets(). It comes from @angular/build 22.2.1 through beasties",
+    "0.5.4, whose css-select and htmlparser2 accept domutils ^4.0.2. Development tool only, it does not",
+    "end up in the example's build nor in the published package. 4.1.0 is forced with an override; it declares",
+    "the same dependencies as 4.0.2, so the lockfile only moves domutils itself. When Angular brings",
+    "domutils 4.1.0 or later on its own, the domutils override must be removed. See CYJS-104."
   ],
   "overrides": {
     "vite": "8.3.7",
     "parse5": "8.1.1",
+    "domutils": "4.1.0",
     "@modelcontextprotocol/server": "2.3.0",
     "zod": "4.6.6"
   }
