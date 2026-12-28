@@ -52,10 +52,10 @@
     "parse5-sax-parser, which accept ^8.0.0): it requires entities ^9.0.0, so the lockfile moves the nested",
     "entities under parse5 from 8.1.0 to 9.0.0, as in the Angular 22 example. zod 4.3.6 -> 4.6.6 (@angular/cli",
     "requires 4.3.6 exactly for its MCP server; no dependencies). domutils 3.2.2 -> 4.1.0 (fixed only in the",
-    "4 line; via css-select and htmlparser2 under beasties, which accept only ^3.2.2): it keeps its own",
-    "dom-serializer 3, domhandler 6, domelementtype 3 and entities 8 nested under it, while beasties,",
-    "css-select and htmlparser2 keep domhandler 5. Each override must be removed when Angular brings the",
-    "fixed release on its own. See CYJS-105."
+    "4 line). beasties 0.4.1 -> 0.5.4 goes with it: css-select 6, used by 0.4.1, breaks the build on domutils 4",
+    "with 'adapter.isTag is not a function', while 0.5.4 asks for css-select 7 and htmlparser2 12, made for it,",
+    "as in the Angular 22 example. Each override must be removed when Angular brings the fixed release on",
+    "its own. See CYJS-105."
   ],
   "overrides": {
     "@modelcontextprotocol/sdk": "1.32.0",
@@ -66,6 +66,7 @@
     "parse5": "8.1.1",
     "zod": "4.6.6",
     "domutils": "4.1.0",
+    "beasties": "0.5.4",
     "@angular/build": {
       "undici": "7.30.1"
     }

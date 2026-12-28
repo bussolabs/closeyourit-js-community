@@ -221,6 +221,8 @@ const fixedReleases: Record<string, Record<string, string>> = {
     vite: '7.3.8',
     'cross-spawn': '7.1.1',
     domutils: '4.1.0',
+    // css-select 6, used by beasties 0.4.1, breaks the build on domutils 4.
+    beasties: '0.5.4',
     parse5: '8.1.1',
     zod: '4.6.6',
   },

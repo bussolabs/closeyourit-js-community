@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-28
+
+### Fixed
+
+- **L'esempio Angular 21 si costruisce di nuovo.** Una libreria aggiornata nella 0.21.0 non andava d'accordo con un'altra più vecchia, e la 0.21.0 non è mai uscita su npm. Il pacchetto pubblicato non cambia. (CYJS-105)
+
 ## [0.21.0] - 2026-12-28
 
 ### Security
