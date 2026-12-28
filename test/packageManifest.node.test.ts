@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 interface PackageManifest {
+  dependencies: Record<string, string>
   files: string[]
   main: string
   module: string
@@ -25,6 +26,10 @@ const pkg = JSON.parse(
 ) as PackageManifest
 
 describe('npm package packaging contract (CYJS-11)', () => {
+  it('ships web-vitals 6.2.3 as its only runtime dependency', () => {
+    expect(pkg.dependencies).toEqual({ 'web-vitals': '6.2.3' })
+  })
+
   it('publishes only /dist: no source or test ends up in the tarball', () => {
     // `files: ['/dist']` is the structural guarantee that src/ and test/ are not
     // packed; the smoke re-verifies it on the real tarball.

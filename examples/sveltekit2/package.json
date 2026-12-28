@@ -6,13 +6,19 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@sveltejs/kit": "2.70.3",
-    "@sveltejs/adapter-node": "5.5.7",
+    "@sveltejs/kit": "2.70.4",
+    "@sveltejs/adapter-node": "5.5.8",
     "@sveltejs/vite-plugin-svelte": "6.2.4",
     "svelte": "5.57.1",
-    "vite": "7.3.7",
+    "vite": "7.3.8",
     "typescript": "6.0.3"
   },
+  "//": [
+    "Kit 2.70.4 backports several security fixes while preserving the Kit 2 error contract.",
+    "GHSA-3r8g-jcqq-3p5j (high, denial of service in remote functions) is fixed only in 3.1.1. This example exists",
+    "to prove Kit 2, never enables remote functions and is not published, so the flaw is not reachable here (CYJS-106).",
+    "The smoke test runs on loopback. Any remaining advisory requires separate human approval (CYJS-105)."
+  ],
   "overrides": {
     "cookie": "^0.7.0"
   }

@@ -27,6 +27,14 @@
 // @vercel/nft): async extraction can be driven out of memory by an uncapped
 // symlink linkpath (GHSA-343g-5v7x-x325), fixed in 8.0.0 and upgraded to 8.0.2 through
 // `overrides` (CYJS-98, CYJS-99).
+//
+// CYJS-105 moves the remaining high advisories of the examples to their first
+// fixed release: vite 8.3.7 (svelte, vue, sveltekit, nuxt) or 7.3.8 (nuxt3,
+// sveltekit2, angular21); cross-spawn 7.1.1 (nuxt, nuxt3, node-database);
+// domutils 4.1.0 (nuxt, nuxt3, angular21), with its own dom-serializer 3,
+// domhandler 6, domelementtype 3 and entities 8 nested under it; tar 8.0.2
+// (nuxt3); parse5 8.1.1 and zod 4.6.6 (angular21); body-parser 2.4.0
+// (node-frameworks, with qs 6.17.1). Nuxt DevTools 3.4.3 drops simple-git.
 
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -88,11 +96,11 @@ describe('node-database example dependency pins', () => {
   })
 
   it('overrides cross-spawn with the fixed release', () => {
-    expect(manifest.overrides?.['cross-spawn']).toBe('7.1.0')
+    expect(manifest.overrides?.['cross-spawn']).toBe('7.1.1')
   })
 
   it('locks a single copy of cross-spawn, at the fixed release', () => {
-    expect(lockedVersions('cross-spawn')).toEqual(['7.1.0'])
+    expect(lockedVersions('cross-spawn')).toEqual(['7.1.1'])
   })
 
   it('overrides mysql2 with the fixed release', () => {
@@ -153,5 +161,108 @@ describe('nuxt example dependency pins', () => {
 
   it('locks a single copy of tar, at the fixed release', () => {
     expect(lockedVersions('tar', nuxtLock)).toEqual(['8.0.2'])
+  })
+})
+
+type ExampleManifest = {
+  dependencies?: Record<string, string>
+  devDependencies?: Record<string, string>
+  overrides?: Record<string, unknown>
+}
+type ExampleLock = {
+  packages: Record<
+    string,
+    {
+      version?: string
+      dependencies?: Record<string, string>
+      devDependencies?: Record<string, string>
+    }
+  >
+}
+
+function readExample(name: string, file: string): unknown {
+  const url = new URL(`../examples/${name}/${file}`, import.meta.url)
+  return JSON.parse(readFileSync(url, 'utf8'))
+}
+
+function example(name: string): { manifest: ExampleManifest; lock: ExampleLock } {
+  const manifest = readExample(name, 'package.json') as ExampleManifest
+  const lock = readExample(name, 'package-lock.json') as ExampleLock
+  return { manifest, lock }
+}
+
+// Expected single locked copy of each fixed package, per example (CYJS-105).
+const fixedReleases: Record<string, Record<string, string>> = {
+  svelte: { vite: '8.3.7' },
+  vue: { vite: '8.3.7' },
+  sveltekit: {
+    vite: '8.3.7',
+    '@sveltejs/kit': '3.4.1',
+    '@sveltejs/adapter-node': '6.0.6',
+  },
+  sveltekit2: {
+    vite: '7.3.8',
+    '@sveltejs/kit': '2.70.4',
+    '@sveltejs/adapter-node': '5.5.8',
+  },
+  nuxt: {
+    vite: '8.3.7',
+    'cross-spawn': '7.1.1',
+    domutils: '4.1.0',
+    tar: '8.0.2',
+  },
+  nuxt3: {
+    vite: '7.3.8',
+    'cross-spawn': '7.1.1',
+    domutils: '4.1.0',
+    tar: '8.0.2',
+  },
+  angular21: {
+    vite: '7.3.8',
+    'cross-spawn': '7.1.1',
+    domutils: '4.1.0',
+    parse5: '8.1.1',
+    zod: '4.6.6',
+  },
+  'node-database': { 'cross-spawn': '7.1.1' },
+  'node-frameworks': { 'body-parser': '2.4.0' },
+}
+
+describe('example dependencies on fixed releases (CYJS-105)', () => {
+  for (const [name, packages] of Object.entries(fixedReleases)) {
+    const { manifest, lock: exampleLock } = example(name)
+    for (const [pkg, version] of Object.entries(packages)) {
+      it(`${name} locks a single copy of ${pkg}, at ${version}`, () => {
+        expect(lockedVersions(pkg, exampleLock)).toEqual([version])
+      })
+
+      it(`${name} pins ${pkg} to ${version} in its manifest`, () => {
+        const direct = manifest.dependencies?.[pkg]
+        const forced = manifest.overrides?.[pkg]
+        const scoped = manifest.overrides?.[`${pkg}@^7.0.0`]
+        expect(direct ?? forced ?? scoped).toBe(version)
+      })
+    }
+
+    it(`${name} keeps the root lockfile entry in sync with its manifest`, () => {
+      const root = exampleLock.packages['']
+      expect(root, 'root lockfile entry').toBeDefined()
+      // Both sections absent would compare undefined to undefined and pass
+      // vacuously: every example declares at least one of them.
+      const declared = {
+        ...manifest.dependencies,
+        ...manifest.devDependencies,
+      }
+      expect(Object.keys(declared).length).toBeGreaterThan(0)
+      expect(root?.dependencies ?? {}).toEqual(manifest.dependencies ?? {})
+      expect(root?.devDependencies ?? {}).toEqual(manifest.devDependencies ?? {})
+    })
+  }
+
+  it.each(['nuxt', 'nuxt3'])('%s excludes simple-git from DevTools', (name) => {
+    const { lock } = example(name)
+    expect(lockedVersions('@nuxt/devtools', lock)).toHaveLength(1)
+    expect(lockedVersions('simple-git', lock)).toEqual([])
+    expect(lockedVersions('@simple-git/argv-parser', lock)).toEqual([])
   })
 })

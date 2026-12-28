@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-28
+
+### Security
+
+- **Aggiornamenti di sicurezza per prove ed esempi.** Entrambe le generazioni di SvelteKit ricevono correzioni e gli strumenti di Nuxt non richiedono più simple-git. L’unica dipendenza distribuita resta web-vitals 6.2.3. (CYJS-105)
+- **Esempio Nuxt 3 sulla versione sicura di ws.** La libreria passa dalla 8.22.0 alla 8.23.4, che chiude una falla capace di esaurire la memoria. Il pacchetto pubblicato non cambia. (CYJS-106)
+
 ## [0.20.6] - 2026-12-23
 
 ### Security

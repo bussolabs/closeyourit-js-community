@@ -30,20 +30,39 @@ allowBuilds:
 # mysql2 3.15.3 has a known flaw in password handling, fixed from 3.22.0.
 # It comes from prisma 7.10.0, which pins it exactly: development tool only, it does not end up
 # in the published package. 3.24.5 is forced, the same one the project already uses
-# directly; the database example does the same (CYJS-47). See CYJS-48.
+# directly; the database example does the same (CYJS-47). See CYJS-48. Superseded by the
+# CYJS-105 range below.
 #
 # multer 2.4.0 has a known advisory, fixed in 2.5.0. It comes from @nestjs/platform-express
 # 12.1.2, which pins it exactly: development tool only, it does not end up in the published
 # package. The node-frameworks example does the same. The range `<2.5.0` does not touch future
 # versions: when @nestjs/platform-express requires 2.5.0 the override will have no effect
 # anymore and must be removed by hand. See CYJS-71.
+#
+# CYJS-105 (high advisories in development tools only; none ends up in the published package,
+# whose only dependency stays web-vitals):
+# - vite 7.3.7 (via vitest) is fixed in 7.3.8: the vite override below moves to 7.3.8.
+# - cross-spawn 7.0.6 (via foreground-child, the process launcher of @prisma/dev) is fixed in
+#   7.1.1, same major line and same dependencies.
+# - effect 3.20.0 is pinned exactly by @prisma/config 7.10.1 (database example client
+#   generator): fixed in 3.22.1, same major line.
+# - parse5 8.0.1 (via jsdom, the page parser of the DOM tests) is fixed in 8.1.1; the range
+#   touches only the 8 line, the 5 and 6 copies used by other tools are left alone.
+# - mysql2 3.24.4 is now pinned exactly by prisma 7.10.1, so the old `<3.22.0` range no longer
+#   applied: the range moves to `<3.25.0` (first fixed release) and 3.26.4 is forced, the same
+#   one the project already uses directly, so there is a single copy.
+# The ranges do not touch future versions: when the parents require fixed releases by
+# themselves the overrides have no effect anymore and must be removed by hand.
 overrides:
   esbuild: ^0.28.2
   'fast-uri@<3.1.8': '3.1.8'
   'deepmerge-ts@<8': '8.0.0'
-  'mysql2@<3.22.0': '3.24.5'
+  'mysql2@<3.25.0': '3.26.4'
   'multer@<2.5.0': '2.5.0'
+  'cross-spawn@<7.1.1': '7.1.1'
+  'effect@<3.22.1': '3.22.1'
+  'parse5@>=8.0.0 <8.1.1': '8.1.1'
   # Transitive copies with known advisories (vite via vitest, fastify via
   # @nestjs/platform-fastify): pinned to the first patched release.
-  'vite@>=7.0.0 <7.3.7': '7.3.7'
+  'vite@>=7.0.0 <7.3.8': '7.3.8'
   'fastify@<5.12.6': '5.12.6'

@@ -44,14 +44,28 @@
     "path, fixed in 7.1.1. It comes from @modelcontextprotocol/sdk, pulled by @angular/cli, whose ^7.0.5 range",
     "already allows 7.1.1: development tool only, it does not end up in the example's build nor in the",
     "published package. 7.1.1 only changes the patch number and declares the same dependencies, so it is",
-    "forced with an override to keep a lockfile regeneration from bringing the vulnerable copy back. See CYJS-97."
+    "forced with an override to keep a lockfile regeneration from bringing the vulnerable copy back. See CYJS-97.",
+    "CYJS-105 moves four more development-only dependencies flagged high to their first fixed release;",
+    "none ends up in the example's build nor in the published package, and smoke:angular builds the example",
+    "with them. vite 7.3.7 -> 7.3.8 (@angular/build 21.2.25 requires 7.3.6 exactly; same dependencies).",
+    "parse5 8.0.1 -> 8.1.1 (low-surrogate pairing denial of service; via parse5-html-rewriting-stream and",
+    "parse5-sax-parser, which accept ^8.0.0): it requires entities ^9.0.0, so the lockfile moves the nested",
+    "entities under parse5 from 8.1.0 to 9.0.0, as in the Angular 22 example. zod 4.3.6 -> 4.6.6 (@angular/cli",
+    "requires 4.3.6 exactly for its MCP server; no dependencies). domutils 3.2.2 -> 4.1.0 (fixed only in the",
+    "4 line; via css-select and htmlparser2 under beasties, which accept only ^3.2.2): it keeps its own",
+    "dom-serializer 3, domhandler 6, domelementtype 3 and entities 8 nested under it, while beasties,",
+    "css-select and htmlparser2 keep domhandler 5. Each override must be removed when Angular brings the",
+    "fixed release on its own. See CYJS-105."
   ],
   "overrides": {
     "@modelcontextprotocol/sdk": "1.32.0",
-    "vite": "7.3.7",
+    "vite": "7.3.8",
     "ip-address": "10.7.4",
     "tar": "8.0.2",
     "cross-spawn": "7.1.1",
+    "parse5": "8.1.1",
+    "zod": "4.6.6",
+    "domutils": "4.1.0",
     "@angular/build": {
       "undici": "7.30.1"
     }
