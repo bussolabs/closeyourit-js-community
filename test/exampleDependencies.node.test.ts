@@ -35,6 +35,11 @@
 // domhandler 6, domelementtype 3 and entities 8 nested under it; tar 8.0.2
 // (nuxt3); parse5 8.1.1 and zod 4.6.6 (angular21); body-parser 2.4.0
 // (node-frameworks, with qs 6.17.1). Nuxt DevTools 3.4.3 drops simple-git.
+//
+// The Nuxt example gets node-forge through listhen (the development server's
+// self-signed certificates), which asks for ^1.4.0: 1.4.1 accepts certificates
+// altered through a misplaced "=" in base64 data without invalidating their
+// signature, so the lockfile moves to 1.4.6 (CYJS-107).
 
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -161,6 +166,18 @@ describe('nuxt example dependency pins', () => {
 
   it('locks a single copy of tar, at the fixed release', () => {
     expect(lockedVersions('tar', nuxtLock)).toEqual(['8.0.2'])
+  })
+
+  it('keeps every Nuxt node-forge copy at 1.4.6 or later', () => {
+    const versions = lockedVersions('node-forge', nuxtLock)
+    expect(versions.length).toBeGreaterThan(0)
+    for (const version of versions) {
+      expect(version).toMatch(/^\d+\.\d+\.\d+$/)
+      const [major = 0, minor = 0, patch = 0] = version.split('.').map(Number)
+      const atLeastFixed =
+        major > 1 || (major === 1 && (minor > 4 || (minor === 4 && patch >= 6)))
+      expect(atLeastFixed, version).toBe(true)
+    }
   })
 })
 

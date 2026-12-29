@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.21.2] - 2026-12-29
+
+### Security
+
+- **Esempio Nuxt 4 sulla versione sicura di node-forge.** La libreria dei certificati passa dalla 1.4.1 alla 1.4.6, che non accetta più certificati alterati con un "=" fuori posto. Il pacchetto pubblicato non cambia. (CYJS-107)
+
 ## [0.21.1] - 2026-12-28
 
 ### Fixed
