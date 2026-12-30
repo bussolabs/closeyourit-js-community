@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.21.3] - 2026-12-30
+
+### Security
+
+- **Esempio Nuxt 4 su node-forge 1.5.0.** La libreria dei certificati passa dalla 1.4.6 alla 1.5.0, che chiude due falle gravi, tra cui il blocco del servizio con molte verifiche di firma. Il pacchetto pubblicato non cambia. (CYJS-109)
+
 ## [0.21.2] - 2026-12-29
 
 ### Security
