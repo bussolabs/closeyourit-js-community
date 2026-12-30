@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.21.4] - 2026-12-30
+
+### Security
+
+- **Esempio Angular 21 su tar 8.1.5.** La libreria degli archivi passa dalla 8.0.2 alla 8.1.5, che chiude due falle gravi, tra cui la lettura di memoria altrui da un archivio. I test chiedono almeno la 8.1.4 e la 8.1.5. Il pacchetto pubblicato non cambia. (CYJS-108)
+
 ## [0.21.3] - 2026-12-30
 
 ### Security

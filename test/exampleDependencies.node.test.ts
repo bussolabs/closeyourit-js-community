@@ -36,6 +36,13 @@
 // (nuxt3); parse5 8.1.1 and zod 4.6.6 (angular21); body-parser 2.4.0
 // (node-frameworks, with qs 6.17.1). Nuxt DevTools 3.4.3 drops simple-git.
 //
+// The Angular 21 example forces tar through `overrides` (CYJS-94): dependency
+// scanning flagged 8.0.2 for two high advisories. ReadEntry.arrayBuffer() can
+// return the whole zlib output buffer or shared Buffer pool behind a small
+// entry, disclosing other process memory (fixed in 8.1.4); a second flaw is
+// fixed only in 8.1.5. The example moves to 8.1.5 and the tests below check a
+// minimum release for each advisory, not an exact one (CYJS-108).
+//
 // The Nuxt example gets node-forge through listhen (the development server's
 // self-signed certificates), which asks for ^1.4.0: 1.4.1 accepts certificates
 // altered through a misplaced "=" in base64 data without invalidating their
@@ -95,6 +102,19 @@ function lockedVersions(name: string, from = lock): string[] {
     .map(([, entry]) => entry.version ?? '')
 }
 
+// True when a plain x.y.z version is the minimum release or a later one.
+function atLeast(version: string, minimum: string): boolean {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return false
+  const have = version.split('.').map(Number)
+  const want = minimum.split('.').map(Number)
+  for (let i = 0; i < 3; i++) {
+    const a = have[i] ?? 0
+    const b = want[i] ?? 0
+    if (a !== b) return a > b
+  }
+  return true
+}
+
 describe('node-database example dependency pins', () => {
   it('overrides effect with the fixed release', () => {
     expect(manifest.overrides?.effect).toBe('3.22.1')
@@ -133,6 +153,24 @@ describe('angular21 example dependency pins', () => {
 
   it('locks a single copy of cross-spawn, at the fixed release', () => {
     expect(lockedVersions('cross-spawn', angularLock)).toEqual(['7.1.1'])
+  })
+
+  it('locks a single copy of tar, at 8.1.4 or later (memory disclosure)', () => {
+    const versions = lockedVersions('tar', angularLock)
+    expect(versions).toHaveLength(1)
+    expect(atLeast(versions[0] ?? '', '8.1.4'), versions[0]).toBe(true)
+  })
+
+  it('locks a single copy of tar, at 8.1.5 or later (second advisory)', () => {
+    const versions = lockedVersions('tar', angularLock)
+    expect(versions).toHaveLength(1)
+    expect(atLeast(versions[0] ?? '', '8.1.5'), versions[0]).toBe(true)
+  })
+
+  it('overrides tar with the locked release', () => {
+    expect(angularManifest.overrides?.tar).toEqual(
+      lockedVersions('tar', angularLock)[0],
+    )
   })
 })
 
