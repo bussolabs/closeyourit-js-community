@@ -47,13 +47,20 @@
     "it builds the example: nft only loads its version helpers, which do not require tar, and nothing",
     "of it ends up in the published package. No version of @mapbox/node-pre-gyp accepts tar 8, so 8.0.2",
     "is forced. When @mapbox/node-pre-gyp accepts tar 8 the override must be removed by hand. See CYJS-98",
-    "and CYJS-99."
+    "and CYJS-99.",
+    "",
+    "ws 8.23.2 has two flaws flagged by dependency scanning, among them a denial of service: parsing",
+    "crafted WebSocket frames blocks the event loop. Both are fixed in 8.23.4. It comes only from",
+    "@nuxt/devtools (the development panel, accepts ^8.22.0), which the example keeps disabled and which",
+    "does not end up in the published package. 8.23.4 is inside that range: it is forced with an override",
+    "so a lockfile regeneration does not bring the vulnerable copy back. See CYJS-110."
   ],
   "overrides": {
     "launch-editor": "2.14.2",
     "tar": "8.0.2",
     "vite": "8.3.7",
     "cross-spawn": "7.1.1",
-    "domutils": "4.1.0"
+    "domutils": "4.1.0",
+    "ws": "8.23.4"
   }
 }

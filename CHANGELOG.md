@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.21.5] - 2026-12-31
+
+### Security
+
+- **Esempio Nuxt 4 su ws 8.23.4.** La libreria delle connessioni in tempo reale passa dalla 8.23.2 alla 8.23.4, che chiude due falle, tra cui il blocco del servizio con frame costruiti ad arte. La versione è forzata. Il pacchetto pubblicato non cambia. (CYJS-110)
+
 ## [0.21.4] - 2026-12-30
 
 ### Security

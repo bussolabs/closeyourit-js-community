@@ -51,6 +51,11 @@
 // service through many signature checks in certificate chain verification:
 // both are fixed in 1.5.0, still inside ^1.4.0, so the lockfile moves to 1.5.0
 // without an override (CYJS-109).
+//
+// The Nuxt example gets ws only through @nuxt/devtools (^8.22.0). Dependency
+// scanning flagged 8.23.2 for two advisories, among them a denial of service
+// through event loop blocking while parsing WebSocket frames: both are fixed
+// in 8.23.4, which is forced with an override (CYJS-110).
 
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -193,13 +198,18 @@ describe('angular 22 example dependency pins', () => {
 })
 
 describe('nuxt example dependency pins', () => {
-  it('keeps every Nuxt ws dependency on the patched 8.x line', () => {
+  it('keeps every Nuxt ws copy, nested ones included, at 8.23.4 or later', () => {
     const versions = lockedVersions('ws', nuxtLock)
     expect(versions.length).toBeGreaterThan(0)
     for (const version of versions) {
       expect(version).toMatch(/^8\.\d+\.\d+$/)
-      expect(Number(version.split('.')[1])).toBeGreaterThanOrEqual(23)
+      expect(atLeast(version, '8.23.4'), version).toBe(true)
     }
+  })
+
+  it('overrides ws with the fixed release and locks only that copy', () => {
+    expect(nuxtManifest.overrides?.ws).toBe('8.23.4')
+    expect(lockedVersions('ws', nuxtLock)).toEqual(['8.23.4'])
   })
 
   it('overrides tar with the fixed release', () => {
